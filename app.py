@@ -3,29 +3,43 @@ import re
 import subprocess
 from flask import Flask, render_template, request, jsonify
 from pypdf import PdfReader
-from sentence_transformers import SentenceTransformer
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.decomposition import TruncatedSVD
+from sklearn.preprocessing import normalize
 
 app = Flask(__name__)
-model = SentenceTransformer("all-MiniLM-L6-v2")
-
-# Automatically pick Windows .exe or Linux binary
 CPP_BINARY = ".\\semantisearch.exe" if os.name == "nt" else "./semantisearch"
 
+vectorizer = None
+svd = None
+
 def rebuild_vectors():
+    global vectorizer, svd
     if not os.path.exists("notes.txt"):
         with open("notes.txt", "w", encoding="utf-8") as f:
             f.write("[System] SemantiSearch knowledge base initialized.")
 
     with open("notes.txt", "r", encoding="utf-8") as f:
         notes = [line.strip() for line in f if line.strip()]
-    
+
     clean_notes = [n.replace("~NL~", " ") for n in notes]
-    embeddings = model.encode(clean_notes)
-    
+
+    # Build semantic vectors (up to 64D Latent Semantic Space)
+    vectorizer = TfidfVectorizer(stop_words="english", max_features=2000)
+    tfidf_matrix = vectorizer.fit_transform(clean_notes)
+
+    n_components = min(64, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
+    if n_components >= 2:
+        svd = TruncatedSVD(n_components=n_components, random_state=42)
+        embeddings = normalize(svd.fit_transform(tfidf_matrix))
+    else:
+        svd = None
+        embeddings = normalize(tfidf_matrix.toarray())
+
     with open("vectors.txt", "w", encoding="utf-8") as f:
         for note, vec in zip(notes, embeddings):
             safe_label = note.replace(" ", "_")
-            vec_str = " ".join(map(str, vec))
+            vec_str = " ".join(f"{val:.6f}" for val in vec)
             f.write(f"{safe_label} {vec_str}\n")
     return len(notes)
 
@@ -41,9 +55,14 @@ def search():
     if not query:
         return jsonify({"error": "Empty query"})
 
-    q_vec = model.encode([query])[0]
+    q_tfidf = vectorizer.transform([query])
+    if svd is not None:
+        q_vec = normalize(svd.transform(q_tfidf))[0]
+    else:
+        q_vec = normalize(q_tfidf.toarray())[0]
+
     with open("query.txt", "w", encoding="utf-8") as f:
-        f.write(" ".join(map(str, q_vec)))
+        f.write(" ".join(f"{val:.6f}" for val in q_vec))
 
     result = subprocess.run([CPP_BINARY], capture_output=True, text=True)
     return jsonify({"output": result.stdout.strip()})
@@ -62,7 +81,7 @@ def add_note():
 def upload_pdf():
     if "pdf_file" not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
-    
+
     file = request.files["pdf_file"]
     if not file.filename.endswith(".pdf"):
         return jsonify({"error": "Please upload a valid .pdf file"}), 400
@@ -77,7 +96,7 @@ def upload_pdf():
             continue
         lines = [re.sub(r' +', ' ', l).strip() for l in text.splitlines() if l.strip()]
         formatted_text = "~NL~".join(lines)
-        
+
         chunk_size = 1100
         overlap = 250
         for i in range(0, len(formatted_text), chunk_size - overlap):
