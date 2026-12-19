@@ -13,6 +13,11 @@ CPP_BINARY = ".\\semantisearch.exe" if os.name == "nt" else "./semantisearch"
 vectorizer = None
 svd = None
 
+def normalize_words(text):
+    # Strip common word endings so "creating" matches "create" and "displaying" matches "display"
+    text = text.lower().replace("~nl~", " ")
+    return re.sub(r'(ing|ed|es|e|s)\b', '', text)
+
 def rebuild_vectors():
     global vectorizer, svd
     if not os.path.exists("notes.txt"):
@@ -22,10 +27,15 @@ def rebuild_vectors():
     with open("notes.txt", "r", encoding="utf-8") as f:
         notes = [line.strip() for line in f if line.strip()]
 
-    clean_notes = [n.replace("~NL~", " ") for n in notes]
+    clean_notes = [normalize_words(n) for n in notes]
 
-    # Phrase-aware vectorizer (matches 1-word and 2-word concepts like "create display")
-    vectorizer = TfidfVectorizer(stop_words="english", max_features=3000, ngram_range=(1, 2))
+    # sublinear_tf=True prevents repetitive word lists from overpowering exact code sections
+    vectorizer = TfidfVectorizer(
+        stop_words="english",
+        max_features=3000,
+        ngram_range=(1, 2),
+        sublinear_tf=True
+    )
     tfidf_matrix = vectorizer.fit_transform(clean_notes)
 
     n_components = min(64, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
@@ -55,7 +65,8 @@ def search():
     if not query:
         return jsonify({"error": "Empty query"})
 
-    q_tfidf = vectorizer.transform([query])
+    clean_query = normalize_words(query)
+    q_tfidf = vectorizer.transform([clean_query])
     if svd is not None:
         q_vec = normalize(svd.transform(q_tfidf))[0]
     else:
@@ -89,7 +100,6 @@ def upload_pdf():
     clean_filename = file.filename.replace(" ", "_")
     reader = PdfReader(file)
 
-    # Combine pages continuously so code spanning two pages stays in one chunk
     all_lines = []
     for page_num, page in enumerate(reader.pages, start=1):
         text = page.extract_text()
@@ -99,16 +109,22 @@ def upload_pdf():
         lines = [re.sub(r' +', ' ', l).strip() for l in text.splitlines() if l.strip()]
         all_lines.extend(lines)
 
-    formatted_text = "~NL~".join(all_lines)
+    # Group full lines up to ~1400 chars (never cuts mid-word or mid-line)
     chunks = []
+    current_lines = []
+    current_len = 0
 
-    # 1600-character window with 400-character overlap keeps complete code programs intact
-    chunk_size = 1600
-    overlap = 400
-    for i in range(0, len(formatted_text), chunk_size - overlap):
-        chunk = formatted_text[i:i + chunk_size].strip()
-        if len(chunk) > 40:
-            chunks.append(f"[{clean_filename}]~NL~{chunk}")
+    for line in all_lines:
+        current_lines.append(line)
+        current_len += len(line) + 4
+        if current_len >= 1400:
+            chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
+            # Keep last 5 lines as overlap so multi-page code stays connected
+            current_lines = current_lines[-5:]
+            current_len = sum(len(l) + 4 for l in current_lines)
+
+    if current_lines:
+        chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
 
     if not chunks:
         return jsonify({"error": "No readable text found in PDF"}), 400
@@ -129,4 +145,5 @@ def clear_notes():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
+
 
