@@ -1,10 +1,9 @@
 #include "kdtree.h"
 #include <cmath>
-#include<algorithm>
+#include <algorithm>
 
 using namespace std;
 
-// 1. Euclidean Distance Math
 double getDistance(const VectorPoint& p1, const VectorPoint& p2) {
     double sum = 0.0;
     for (int i = 0; i < p1.numbers.size(); i++) {
@@ -14,7 +13,6 @@ double getDistance(const VectorPoint& p1, const VectorPoint& p2) {
     return sqrt(sum);
 }
 
-// 2. Recursive K-D Tree Insert
 Node* insert(Node* root, VectorPoint pt, int depth) {
     if (root == nullptr) {
         return new Node(pt);
@@ -31,7 +29,6 @@ Node* insert(Node* root, VectorPoint pt, int depth) {
     return root;
 }
 
-// 3. Top-K Nearest Neighbor Search with Hyperplane Pruning
 void topKSearch(Node* root, const VectorPoint& target, int kResults, vector<pair<double, Node*>>& bestList, int depth) {
     if (root == nullptr) return;
 
@@ -39,7 +36,7 @@ void topKSearch(Node* root, const VectorPoint& target, int kResults, vector<pair
     bestList.push_back({d, root});
     sort(bestList.begin(), bestList.end());
     if (bestList.size() > kResults) {
-        bestList.pop_back(); // Keep only the top K closest matches
+        bestList.pop_back();
     }
 
     int axis = depth % target.numbers.size();
@@ -54,7 +51,6 @@ void topKSearch(Node* root, const VectorPoint& target, int kResults, vector<pair
     }
 }
 
-// 4. Brute-Force Linear Search (O(N) baseline for benchmarking)
 VectorPoint linearSearch(const vector<VectorPoint>& points, const VectorPoint& target, double& bestDist) {
     VectorPoint bestPoint;
     bestDist = 1e9;
@@ -68,4 +64,5 @@ VectorPoint linearSearch(const vector<VectorPoint>& points, const VectorPoint& t
     }
     return bestPoint;
 }
+
 
