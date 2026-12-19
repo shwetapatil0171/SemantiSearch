@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SemantiSearch | C++ Spatial Vector Studio</title>
+    <style>
+        :root {
+            --bg-canvas: #09090b;
+            --panel-bg: #121216;
+            --panel-border: #27272a;
+            --text-main: #fafafa;
+            --text-dim: #a1a1aa;
+            --violet: #7c3aed;
+            --violet-hover: #6d28d9;
+            --mint: #10b981;
+            --mint-bg: rgba(16, 185, 129, 0.09);
+            --mint-border: rgba(16, 185, 129, 0.35);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: radial-gradient(circle at top right, #1e1b4b 0%, var(--bg-canvas) 45%);
+            color: var(--text-main);
+            margin: 0;
+            padding: 28px;
+            min-height: 100vh;
+        }
+
+        .navbar {
+            max-width: 1120px;
+            margin: 0 auto 24px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 22px;
+            background: rgba(18, 18, 22, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--panel-border);
+            border-radius: 14px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-box {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #8b5cf6, #10b981);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.1rem;
+            color: white;
+        }
+
+        .brand h1 {
+            margin: 0;
+            font-size: 1.3rem;
+            letter-spacing: -0.02em;
+        }
+
+        .brand span {
+            display: block;
+            font-size: 0.78rem;
+            color: var(--text-dim);
+        }
+
+        .pill-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .pill {
+            font-size: 0.75rem;
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: #18181b;
+            border: 1px solid var(--panel-border);
+            color: var(--text-dim);
+            font-weight: 600;
+        }
+
+        .pill.active {
+            color: #34d399;
+            border-color: var(--mint-border);
+            background: var(--mint-bg);
+        }
+
+        .workspace {
+            max-width: 1120px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 360px 1fr;
+            gap: 22px;
+            align-items: start;
+        }
+
+        @media (max-width: 850px) {
+            .workspace { grid-template-columns: 1fr; }
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 16px;
+            padding: 22px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        }
+
+        .panel-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-dim);
+            margin: 0 0 16px 0;
+            font-weight: 700;
+        }
+
+        .field-group {
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.85rem;
+            color: #d4d4d8;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        textarea, input[type="text"] {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 1px solid #3f3f46;
+            background: #18181b;
+            color: var(--text-main);
+            font-size: 0.94rem;
+            font-family: inherit;
+            transition: border-color 0.2s;
+        }
+
+        textarea:focus, input[type="text"]:focus {
+            outline: none;
+            border-color: #8b5cf6;
+        }
+
+        .dropzone {
+            border: 1.5px dashed #3f3f46;
+            border-radius: 12px;
+            padding: 16px;
+            text-align: center;
+            background: #18181b;
+            margin-bottom: 12px;
+        }
+
+        input[type="file"] {
+            width: 100%;
+            color: var(--text-dim);
+            font-size: 0.85rem;
+        }
+
+        button {
+            width: 100%;
+            padding: 11px 18px;
+            border-radius: 10px;
+            border: none;
+            font-weight: 600;
+            font-size: 0.92rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: white;
+        }
+
+        .btn-violet { background: var(--violet); }
+        .btn-violet:hover { background: var(--violet-hover); }
+
+        .btn-mint { background: #059669; }
+        .btn-mint:hover { background: #047857; }
+
+        #statusMsg {
+            display: block;
+            margin-top: 12px;
+            font-size: 0.84rem;
+            color: #34d399;
+            min-height: 20px;
+        }
+
+        .chat-panel {
+            display: flex;
+            flex-direction: column;
+            height: 540px;
+        }
+
+        #chat-box {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            padding-right: 6px;
+            margin-bottom: 16px;
+        }
+
+        .empty-state {
+            margin: auto;
+            text-align: center;
+            color: var(--text-dim);
+            max-width: 360px;
+        }
+
+        .msg-user {
+            align-self: flex-end;
+            background: linear-gradient(135deg, #7c3aed, #6d28d9);
+            color: white;
+            padding: 12px 16px;
+            border-radius: 14px 14px 2px 14px;
+            max-width: 75%;
+            font-size: 0.94rem;
+            line-height: 1.45;
+        }
+
+        .msg-bot {
+            align-self: flex-start;
+            background: var(--mint-bg);
+            border: 1px solid var(--mint-border);
+            color: #ecfdf5;
+            padding: 14px 18px;
+            border-radius: 14px 14px 14px 2px;
+            white-space: pre-line;
+            max-width: 88%;
+            font-size: 0.93rem;
+            line-height: 1.55;
+        }
+
+        .search-bar {
+            display: flex;
+            gap: 10px;
+        }
+
+        .search-bar button {
+            width: auto;
+            padding: 12px 24px;
+        }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <div class="brand">
+            <div class="logo-box">S</div>
+            <div>
+                <h1>SemantiSearch Studio</h1>
+                <span>Custom C++ K-D Tree • Offline 384D Vector Engine</span>
+            </div>
+        </div>
+        <div class="pill-group">
+            <span class="pill active">● C++ Core Ready</span>
+            <span class="pill">Zero-Cloud Local AI</span>
+        </div>
+    </div>
+
+    <div class="workspace">
+        <!-- Left Sidebar: Knowledge Vault -->
+        <div class="panel">
+            <h2 class="panel-title">Knowledge Vault</h2>
+
+            <div class="field-group">
+                <label>Quick Note or Fact</label>
+                <textarea id="noteInput" rows="3" placeholder="Paste a concept, formula, or definition..."></textarea>
+                <button class="btn-mint" style="margin-top: 8px;" onclick="addNote()">+ Add to C++ Index</button>
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid #27272a; margin: 20px 0;">
+
+            <div class="field-group" style="margin-bottom: 0;">
+                <label>Import PDF Document</label>
+                <div class="dropzone">
+                    <input type="file" id="pdfInput" accept=".pdf">
+                </div>
+                <button class="btn-violet" onclick="uploadPDF()">📄 Extract & Index PDF</button>
+            </div>
+
+            <small id="statusMsg"></small>
+            <button onclick="clearVault()" style="margin-top: 14px; background: #27272a; border: 1px solid #3f3f46; color: #a1a1aa; font-size: 0.82rem; padding: 8px;">🗑️ Clear Knowledge Vault</button>
+
+        </div>
+
+        <!-- Right Main Area: Semantic Search Stream -->
+        <div class="panel chat-panel">
+            <h2 class="panel-title">Semantic Retrieval Stream</h2>
+            <div id="chat-box">
+                <div class="empty-state" id="emptyHint">
+                    <p style="font-size: 1.05rem; color: #e4e4e7; margin-bottom: 6px;">Ask anything from your indexed notes or PDFs</p>
+                    <small>Queries are embedded into 384 dimensions and matched via Euclidean distance pruning in C++.</small>
+                </div>
+            </div>
+
+            <div class="search-bar">
+                <input type="text" id="queryInput" placeholder="Search by meaning (e.g., explain how MOSFETs switch)..." onkeypress="if(event.key==='Enter') runSearch()">
+                <button class="btn-violet" onclick="runSearch()">Search</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function runSearch() {
+            const input = document.getElementById("queryInput");
+            const q = input.value.trim();
+            if (!q) return;
+
+            const hint = document.getElementById("emptyHint");
+            if (hint) hint.remove();
+
+            const chat = document.getElementById("chat-box");
+            chat.innerHTML += `<div class="msg-user">${q}</div>`;
+            input.value = "";
+
+            const res = await fetch("/search", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({query: q})
+            });
+            const data = await res.json();
+            chat.innerHTML += `<div class="msg-bot">${data.output}</div>`;
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        async function addNote() {
+            const input = document.getElementById("noteInput");
+            const note = input.value.trim();
+            if (!note) return;
+
+            const status = document.getElementById("statusMsg");
+            status.innerText = "⏳ Encoding note into 384D vector...";
+
+            const res = await fetch("/add_note", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({note: note})
+            });
+            const data = await res.json();
+            status.innerText = `✓ Indexed! Total chunks in C++ K-D Tree: ${data.total}`;
+            input.value = "";
+        }
+
+        async function uploadPDF() {
+            const fileInput = document.getElementById("pdfInput");
+            if (!fileInput.files.length) return;
+
+            const status = document.getElementById("statusMsg");
+            status.innerText = "⏳ Extracting PDF & building 384D vectors...";
+
+            const formData = new FormData();
+            formData.append("pdf_file", fileInput.files[0]);
+
+            const res = await fetch("/upload_pdf", {
+                method: "POST",
+                body: formData
+            });
+            const data = await res.json();
+
+            if (data.error) {
+                status.innerText = "❌ " + data.error;
+            } else {
+                status.innerText = `✓ Imported ${data.added_chunks} sentences! Total in C++ Tree: ${data.total}`;
+                fileInput.value = "";
+            }
+        }
+        async function clearVault() {
+    const status = document.getElementById("statusMsg");
+    status.innerText = "⏳ Clearing index...";
+    const res = await fetch("/clear", { method: "POST" });
+    const data = await res.json();
+    status.innerText = `✓ Vault cleared! Active chunks: ${data.total}`;
+}
+
+    </script>
+</body>
+</html>
