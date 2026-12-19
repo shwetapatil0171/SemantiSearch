@@ -24,8 +24,8 @@ def rebuild_vectors():
 
     clean_notes = [n.replace("~NL~", " ") for n in notes]
 
-    # Build semantic vectors (up to 64D Latent Semantic Space)
-    vectorizer = TfidfVectorizer(stop_words="english", max_features=2000)
+    # Phrase-aware vectorizer (matches 1-word and 2-word concepts like "create display")
+    vectorizer = TfidfVectorizer(stop_words="english", max_features=3000, ngram_range=(1, 2))
     tfidf_matrix = vectorizer.fit_transform(clean_notes)
 
     n_components = min(64, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
@@ -88,21 +88,27 @@ def upload_pdf():
 
     clean_filename = file.filename.replace(" ", "_")
     reader = PdfReader(file)
-    chunks = []
 
+    # Combine pages continuously so code spanning two pages stays in one chunk
+    all_lines = []
     for page_num, page in enumerate(reader.pages, start=1):
         text = page.extract_text()
         if not text:
             continue
+        all_lines.append(f"--- [Page {page_num}] ---")
         lines = [re.sub(r' +', ' ', l).strip() for l in text.splitlines() if l.strip()]
-        formatted_text = "~NL~".join(lines)
+        all_lines.extend(lines)
 
-        chunk_size = 1100
-        overlap = 250
-        for i in range(0, len(formatted_text), chunk_size - overlap):
-            chunk = formatted_text[i:i + chunk_size].strip()
-            if len(chunk) > 40:
-                chunks.append(f"[{clean_filename} | Page {page_num}]~NL~{chunk}")
+    formatted_text = "~NL~".join(all_lines)
+    chunks = []
+
+    # 1600-character window with 400-character overlap keeps complete code programs intact
+    chunk_size = 1600
+    overlap = 400
+    for i in range(0, len(formatted_text), chunk_size - overlap):
+        chunk = formatted_text[i:i + chunk_size].strip()
+        if len(chunk) > 40:
+            chunks.append(f"[{clean_filename}]~NL~{chunk}")
 
     if not chunks:
         return jsonify({"error": "No readable text found in PDF"}), 400
@@ -123,3 +129,4 @@ def clear_notes():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
+
