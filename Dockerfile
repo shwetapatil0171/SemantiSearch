@@ -15,3 +15,4 @@ RUN g++ -O3 main.cpp kdtree.cpp -o semantisearch
 
 # Use Render's dynamic $PORT variable
 CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-7860} --timeout 120 app:app"]
+
