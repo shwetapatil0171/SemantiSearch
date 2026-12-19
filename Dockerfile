@@ -13,7 +13,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 RUN g++ -O3 main.cpp kdtree.cpp -o semantisearch
 
-# Expose Hugging Face Spaces default port
-EXPOSE 7860
-
-CMD ["gunicorn", "--bind", "0.0.0.0:7860", "--timeout", "120", "app:app"]
+# Use Render's dynamic $PORT variable
+CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-7860} --timeout 120 app:app"]
