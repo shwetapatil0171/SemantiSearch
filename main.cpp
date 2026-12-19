@@ -54,14 +54,13 @@ int main() {
     auto stop = chrono::high_resolution_clock::now();
     auto duration = chrono::duration_cast<chrono::microseconds>(stop - start);
 
-       cout << "[C++ K-D Engine | Indexed " << count << " chunks | Latency: " << duration.count() << " us]\n";
+    cout << "[C++ K-D Engine | Indexed " << count << " chunks | Latency: " << duration.count() << " us]\n";
     cout << "--------------------------------------------------\n";
 
     for (int i = 0; i < topMatches.size(); i++) {
         string cleanText = topMatches[i].second->point.name;
         replace(cleanText.begin(), cleanText.end(), '_', ' ');
 
-        // Restore ~NL~ back into real line breaks for clean code formatting
         size_t pos = 0;
         while ((pos = cleanText.find("~NL~", pos)) != string::npos) {
             cleanText.replace(pos, 4, "\n");
@@ -74,3 +73,7 @@ int main() {
         cout << "Match #" << (i + 1) << " [" << matchScore << "% Relevance]:\n";
         cout << cleanText << "\n\n";
     }
+
+    return 0;
+}
+
