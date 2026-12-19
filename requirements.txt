@@ -1,4 +1,6 @@
 flask
 scikit-learn
-pypdf
+pymupdf
+pytesseract
+Pillow
 gunicorn
