@@ -1,8 +1,10 @@
 import os
 import re
 import subprocess
+import fitz  # PyMuPDF
+import pytesseract
+from PIL import Image
 from flask import Flask, render_template, request, jsonify
-from pypdf import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import normalize
@@ -14,7 +16,6 @@ vectorizer = None
 svd = None
 
 def normalize_words(text):
-    # Strip common word endings so "creating" matches "create" and "displaying" matches "display"
     text = text.lower().replace("~nl~", " ")
     return re.sub(r'(ing|ed|es|e|s)\b', '', text)
 
@@ -29,7 +30,6 @@ def rebuild_vectors():
 
     clean_notes = [normalize_words(n) for n in notes]
 
-    # sublinear_tf=True prevents repetitive word lists from overpowering exact code sections
     vectorizer = TfidfVectorizer(
         stop_words="english",
         max_features=3000,
@@ -98,18 +98,26 @@ def upload_pdf():
         return jsonify({"error": "Please upload a valid .pdf file"}), 400
 
     clean_filename = file.filename.replace(" ", "_")
-    reader = PdfReader(file)
+    pdf_bytes = file.read()
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
 
     all_lines = []
-    for page_num, page in enumerate(reader.pages, start=1):
-        text = page.extract_text()
-        if not text:
+    for page_num, page in enumerate(doc, start=1):
+        text = page.get_text().strip()
+        
+        # If page has little/no digital text (scanned or handwritten), run OCR
+        if len(text) < 30:
+            pix = page.get_pixmap(dpi=200)
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            text = pytesseract.image_to_string(img)
+
+        if not text.strip():
             continue
+
         all_lines.append(f"--- [Page {page_num}] ---")
         lines = [re.sub(r' +', ' ', l).strip() for l in text.splitlines() if l.strip()]
         all_lines.extend(lines)
 
-    # Group full lines up to ~1400 chars (never cuts mid-word or mid-line)
     chunks = []
     current_lines = []
     current_len = 0
@@ -119,7 +127,6 @@ def upload_pdf():
         current_len += len(line) + 4
         if current_len >= 1400:
             chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
-            # Keep last 5 lines as overlap so multi-page code stays connected
             current_lines = current_lines[-5:]
             current_len = sum(len(l) + 4 for l in current_lines)
 
@@ -127,7 +134,7 @@ def upload_pdf():
         chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
 
     if not chunks:
-        return jsonify({"error": "No readable text found in PDF"}), 400
+        return jsonify({"error": "Could not extract text or handwriting from PDF"}), 400
 
     with open("notes.txt", "a", encoding="utf-8") as f:
         for chunk in chunks:
@@ -145,5 +152,4 @@ def clear_notes():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
-
 
