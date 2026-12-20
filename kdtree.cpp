@@ -5,8 +5,11 @@
 using namespace std;
 
 double getDistance(const VectorPoint& p1, const VectorPoint& p2) {
+    if (p1.numbers.size() != p2.numbers.size() || p1.numbers.empty()) {
+        return 1e9; // Dimension mismatch safety guard
+    }
     double sum = 0.0;
-    for (int i = 0; i < p1.numbers.size(); i++) {
+    for (size_t i = 0; i < p1.numbers.size(); i++) {
         double diff = p1.numbers[i] - p2.numbers[i];
         sum += diff * diff;
     }
@@ -35,7 +38,7 @@ void topKSearch(Node* root, const VectorPoint& target, int kResults, vector<pair
     double d = getDistance(root->point, target);
     bestList.push_back({d, root});
     sort(bestList.begin(), bestList.end());
-    if (bestList.size() > kResults) {
+    if (bestList.size() > (size_t)kResults) {
         bestList.pop_back();
     }
 
@@ -45,17 +48,25 @@ void topKSearch(Node* root, const VectorPoint& target, int kResults, vector<pair
 
     topKSearch(nearBranch, target, kResults, bestList, depth + 1);
 
-    double worstBestDist = (bestList.size() < kResults) ? 1e9 : bestList.back().first;
+    double worstBestDist = (bestList.size() < (size_t)kResults) ? 1e9 : bestList.back().first;
     if (abs(target.numbers[axis] - root->point.numbers[axis]) < worstBestDist) {
         topKSearch(farBranch, target, kResults, bestList, depth + 1);
     }
 }
 
-VectorPoint linearSearch(const vector<VectorPoint>& points, const VectorPoint& target, double& bestDist) {
+// Post-order recursive destructor to prevent heap memory leaks
+void deleteTree(Node* root) {
+    if (root == nullptr) return;
+    deleteTree(root->left);
+    deleteTree(root->right);
+    delete root;
+}
+
+VectorPoint linearSearch(const vector<VectorPoint>& points, const vector<VectorPoint>& target, double& bestDist) {
     VectorPoint bestPoint;
     bestDist = 1e9;
 
-    for (int i = 0; i < points.size(); i++) {
+    for (size_t i = 0; i < points.size(); i++) {
         double d = getDistance(points[i], target);
         if (d < bestDist) {
             bestDist = d;
