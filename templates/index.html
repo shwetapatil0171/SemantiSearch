@@ -14,8 +14,8 @@
             --violet: #7c3aed;
             --violet-hover: #6d28d9;
             --mint: #10b981;
-            --mint-bg: rgba(16, 185, 129, 0.09);
-            --mint-border: rgba(16, 185, 129, 0.35);
+            --mint-bg: rgba(16, 185, 129, 0.08);
+            --mint-border: rgba(16, 185, 129, 0.3);
         }
 
         * { box-sizing: border-box; }
@@ -25,13 +25,13 @@
             background: radial-gradient(circle at top right, #1e1b4b 0%, var(--bg-canvas) 45%);
             color: var(--text-main);
             margin: 0;
-            padding: 28px;
+            padding: 24px;
             min-height: 100vh;
         }
 
         .navbar {
-            max-width: 1120px;
-            margin: 0 auto 24px auto;
+            max-width: 1160px;
+            margin: 0 auto 22px auto;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -40,62 +40,32 @@
             backdrop-filter: blur(10px);
             border: 1px solid var(--panel-border);
             border-radius: 14px;
-        }
-
-        .brand {
-            display: flex;
-            align-items: center;
+            flex-wrap: wrap;
             gap: 12px;
         }
 
+        .brand { display: flex; align-items: center; gap: 12px; }
+
         .logo-box {
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
+            width: 36px; height: 36px; border-radius: 10px;
             background: linear-gradient(135deg, #8b5cf6, #10b981);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 800;
-            font-size: 1.1rem;
-            color: white;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; font-size: 1.1rem; color: white;
         }
 
-        .brand h1 {
-            margin: 0;
-            font-size: 1.3rem;
-            letter-spacing: -0.02em;
-        }
+        .brand h1 { margin: 0; font-size: 1.3rem; letter-spacing: -0.02em; }
+        .brand span { display: block; font-size: 0.78rem; color: var(--text-dim); }
 
-        .brand span {
-            display: block;
-            font-size: 0.78rem;
-            color: var(--text-dim);
-        }
-
-        .pill-group {
-            display: flex;
-            gap: 8px;
-        }
-
+        .pill-group { display: flex; gap: 8px; flex-wrap: wrap; }
         .pill {
-            font-size: 0.75rem;
-            padding: 5px 12px;
-            border-radius: 999px;
-            background: #18181b;
-            border: 1px solid var(--panel-border);
-            color: var(--text-dim);
-            font-weight: 600;
+            font-size: 0.75rem; padding: 5px 12px; border-radius: 999px;
+            background: #18181b; border: 1px solid var(--panel-border);
+            color: var(--text-dim); font-weight: 600;
         }
-
-        .pill.active {
-            color: #34d399;
-            border-color: var(--mint-border);
-            background: var(--mint-bg);
-        }
+        .pill.active { color: #34d399; border-color: var(--mint-border); background: var(--mint-bg); }
 
         .workspace {
-            max-width: 1120px;
+            max-width: 1160px;
             margin: 0 auto;
             display: grid;
             grid-template-columns: 360px 1fr;
@@ -103,153 +73,103 @@
             align-items: start;
         }
 
-        @media (max-width: 850px) {
-            .workspace { grid-template-columns: 1fr; }
-        }
+        @media (max-width: 880px) { .workspace { grid-template-columns: 1fr; } }
 
         .panel {
             background: var(--panel-bg);
             border: 1px solid var(--panel-border);
             border-radius: 16px;
-            padding: 22px;
+            padding: 20px;
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
         }
 
         .panel-title {
-            font-size: 0.85rem;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            color: var(--text-dim);
-            margin: 0 0 16px 0;
-            font-weight: 700;
+            font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.08em;
+            color: var(--text-dim); margin: 0 0 14px 0; font-weight: 700;
         }
 
-        .field-group {
-            margin-bottom: 18px;
-        }
-
-        label {
-            display: block;
-            font-size: 0.85rem;
-            color: #d4d4d8;
-            margin-bottom: 8px;
-            font-weight: 500;
-        }
+        label { display: block; font-size: 0.84rem; color: #d4d4d8; margin-bottom: 6px; font-weight: 500; }
 
         textarea, input[type="text"] {
-            width: 100%;
-            padding: 12px 14px;
-            border-radius: 10px;
-            border: 1px solid #3f3f46;
-            background: #18181b;
-            color: var(--text-main);
-            font-size: 0.94rem;
-            font-family: inherit;
-            transition: border-color 0.2s;
+            width: 100%; padding: 11px 14px; border-radius: 10px;
+            border: 1px solid #3f3f46; background: #18181b; color: var(--text-main);
+            font-size: 0.93rem; font-family: inherit;
         }
-
-        textarea:focus, input[type="text"]:focus {
-            outline: none;
-            border-color: #8b5cf6;
-        }
+        textarea:focus, input[type="text"]:focus { outline: none; border-color: #8b5cf6; }
 
         .dropzone {
-            border: 1.5px dashed #3f3f46;
-            border-radius: 12px;
-            padding: 16px;
-            text-align: center;
-            background: #18181b;
-            margin-bottom: 12px;
+            border: 1.5px dashed #3f3f46; border-radius: 12px;
+            padding: 12px; background: #18181b; margin-bottom: 10px;
         }
-
-        input[type="file"] {
-            width: 100%;
-            color: var(--text-dim);
-            font-size: 0.85rem;
-        }
+        input[type="file"] { width: 100%; color: var(--text-dim); font-size: 0.84rem; }
 
         button {
-            width: 100%;
-            padding: 11px 18px;
-            border-radius: 10px;
-            border: none;
-            font-weight: 600;
-            font-size: 0.92rem;
-            cursor: pointer;
-            transition: all 0.2s;
-            color: white;
+            width: 100%; padding: 10px 16px; border-radius: 10px; border: none;
+            font-weight: 600; font-size: 0.9rem; cursor: pointer;
+            transition: all 0.15s; color: white;
         }
-
         .btn-violet { background: var(--violet); }
         .btn-violet:hover { background: var(--violet-hover); }
-
         .btn-mint { background: #059669; }
         .btn-mint:hover { background: #047857; }
+        .btn-ghost { background: #18181b; border: 1px solid #3f3f46; color: #d4d4d8; font-size: 0.82rem; padding: 8px; }
+        .btn-ghost:hover { border-color: #8b5cf6; color: white; }
 
-        #statusMsg {
-            display: block;
-            margin-top: 12px;
-            font-size: 0.84rem;
-            color: #34d399;
-            min-height: 20px;
+        #statusMsg { display: block; margin-top: 10px; font-size: 0.83rem; color: #34d399; min-height: 18px; }
+
+        .source-list { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; max-height: 140px; overflow-y: auto; }
+        .source-item {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #18181b; border: 1px solid #27272a; padding: 7px 10px;
+            border-radius: 8px; font-size: 0.8rem; color: #e4e4e7;
         }
+        .source-badge { color: #a78bfa; font-weight: 600; font-size: 0.75rem; }
 
-        .chat-panel {
-            display: flex;
-            flex-direction: column;
-            height: 540px;
-        }
-
+        .chat-panel { display: flex; flex-direction: column; height: 610px; }
         #chat-box {
-            flex: 1;
-            overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-            padding-right: 6px;
-            margin-bottom: 16px;
+            flex: 1; overflow-y: auto; display: flex; flex-direction: column;
+            gap: 16px; padding-right: 6px; margin-bottom: 14px;
         }
 
-        .empty-state {
-            margin: auto;
-            text-align: center;
-            color: var(--text-dim);
-            max-width: 360px;
-        }
+        .empty-state { margin: auto; text-align: center; color: var(--text-dim); max-width: 400px; }
 
         .msg-user {
-            align-self: flex-end;
-            background: linear-gradient(135deg, #7c3aed, #6d28d9);
-            color: white;
-            padding: 12px 16px;
-            border-radius: 14px 14px 2px 14px;
-            max-width: 75%;
-            font-size: 0.94rem;
-            line-height: 1.45;
+            align-self: flex-end; background: linear-gradient(135deg, #7c3aed, #6d28d9);
+            color: white; padding: 11px 16px; border-radius: 14px 14px 2px 14px;
+            max-width: 75%; font-size: 0.94rem;
         }
 
-        .msg-bot {
-            align-self: flex-start;
-            background: var(--mint-bg);
-            border: 1px solid var(--mint-border);
-            color: #ecfdf5;
-            padding: 14px 18px;
-            border-radius: 14px 14px 14px 2px;
-            white-space: pre-line;
-            max-width: 88%;
-            font-size: 0.93rem;
-            line-height: 1.55;
+        .telemetry-bar {
+            font-size: 0.78rem; color: #34d399; background: rgba(16, 185, 129, 0.08);
+            border: 1px solid rgba(16, 185, 129, 0.25); padding: 6px 12px;
+            border-radius: 8px; display: inline-block; margin-bottom: 8px; font-family: monospace;
         }
 
-        .search-bar {
-            display: flex;
-            gap: 10px;
+        .match-card {
+            background: #18181b; border: 1px solid #2e2e34; border-left: 3px solid #10b981;
+            border-radius: 10px; padding: 14px; margin-bottom: 10px;
         }
 
-        .search-bar button {
-            width: auto;
-            padding: 12px 24px;
+        .match-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 8px; font-size: 0.8rem;
         }
+        .match-rank { font-weight: 700; color: #34d399; }
+
+        .copy-btn {
+            width: auto; padding: 4px 10px; font-size: 0.75rem; border-radius: 6px;
+            background: #27272a; color: #e4e4e7; border: 1px solid #3f3f46;
+        }
+        .copy-btn:hover { background: #7c3aed; border-color: #7c3aed; color: white; }
+
+        .match-body {
+            white-space: pre-wrap; font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.86rem; line-height: 1.5; color: #f4f4f5; margin: 0;
+            overflow-x: auto;
+        }
+
+        .search-bar { display: flex; gap: 10px; }
+        .search-bar button { width: auto; padding: 12px 24px; }
     </style>
 </head>
 <body>
@@ -258,59 +178,87 @@
             <div class="logo-box">S</div>
             <div>
                 <h1>SemantiSearch Studio</h1>
-                <span>Custom C++ K-D Tree • Offline 384D Vector Engine</span>
+                <span>Custom C++ K-D Tree • OCR + Semantic Vector Retrieval</span>
             </div>
         </div>
         <div class="pill-group">
-            <span class="pill active">● C++ Core Ready</span>
-            <span class="pill">Zero-Cloud Local AI</span>
+            <span class="pill active">● C++17 K-D Tree Active</span>
+            <span class="pill">PDF + Handwritten OCR</span>
         </div>
     </div>
 
     <div class="workspace">
-        <!-- Left Sidebar: Knowledge Vault -->
         <div class="panel">
             <h2 class="panel-title">Knowledge Vault</h2>
 
-            <div class="field-group">
-                <label>Quick Note or Fact</label>
-                <textarea id="noteInput" rows="3" placeholder="Paste a concept, formula, or definition..."></textarea>
-                <button class="btn-mint" style="margin-top: 8px;" onclick="addNote()">+ Add to C++ Index</button>
-            </div>
+            <label>Quick Note or Code Snippet</label>
+            <textarea id="noteInput" rows="2" placeholder="Paste a formula, definition, or C snippet..."></textarea>
+            <button class="btn-mint" style="margin-top: 8px;" onclick="addNote()">+ Add to C++ Index</button>
 
-            <hr style="border: 0; border-top: 1px solid #27272a; margin: 20px 0;">
+            <hr style="border: 0; border-top: 1px solid #27272a; margin: 16px 0;">
 
-            <div class="field-group" style="margin-bottom: 0;">
-                <label>Import PDF Document</label>
-                <div class="dropzone">
-                    <input type="file" id="pdfInput" accept=".pdf">
-                </div>
-                <button class="btn-violet" onclick="uploadPDF()">📄 Extract & Index PDF</button>
+            <label>Import PDF (Typed or Handwritten)</label>
+            <div class="dropzone">
+                <input type="file" id="pdfInput" accept=".pdf">
             </div>
+            <button class="btn-violet" onclick="uploadPDF()">📄 Extract & Index PDF</button>
 
             <small id="statusMsg"></small>
-            <button onclick="clearVault()" style="margin-top: 14px; background: #27272a; border: 1px solid #3f3f46; color: #a1a1aa; font-size: 0.82rem; padding: 8px;">🗑️ Clear Knowledge Vault</button>
 
+            <hr style="border: 0; border-top: 1px solid #27272a; margin: 14px 0;">
+            <label>Indexed Sources in K-D Tree</label>
+            <div class="source-list" id="sourceList"></div>
+
+            <div style="display: flex; gap: 8px; margin-top: 14px;">
+                <button class="btn-ghost" onclick="loadSample()">⚡ Load Sample DSA</button>
+                <button class="btn-ghost" onclick="clearVault()">🗑️ Clear Vault</button>
+            </div>
         </div>
 
-        <!-- Right Main Area: Semantic Search Stream -->
         <div class="panel chat-panel">
             <h2 class="panel-title">Semantic Retrieval Stream</h2>
             <div id="chat-box">
                 <div class="empty-state" id="emptyHint">
-                    <p style="font-size: 1.05rem; color: #e4e4e7; margin-bottom: 6px;">Ask anything from your indexed notes or PDFs</p>
-                    <small>Queries are embedded into 384 dimensions and matched via Euclidean distance pruning in C++.</small>
+                    <p style="font-size: 1.05rem; color: #e4e4e7; margin-bottom: 6px;">Ask anything from your notes or PDFs</p>
+                    <small>Tip: Click <b>"Load Sample DSA"</b> on the left to test instant code & concept retrieval right away!</small>
                 </div>
             </div>
 
             <div class="search-bar">
-                <input type="text" id="queryInput" placeholder="Search by meaning (e.g., explain how MOSFETs switch)..." onkeypress="if(event.key==='Enter') runSearch()">
+                <input type="text" id="queryInput" placeholder="Search by meaning (e.g., complete code for creating linked list)..." onkeypress="if(event.key==='Enter') runSearch()">
                 <button class="btn-violet" onclick="runSearch()">Search</button>
             </div>
         </div>
     </div>
 
     <script>
+        async function refreshSources() {
+            const res = await fetch("/sources");
+            const data = await res.json();
+            renderSources(data.sources || []);
+        }
+
+        function renderSources(sources) {
+            const list = document.getElementById("sourceList");
+            if (!sources.length) {
+                list.innerHTML = `<small style="color:#71717a;">No files indexed yet.</small>`;
+                return;
+            }
+            list.innerHTML = sources.map(s => `
+                <div class="source-item">
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:210px;">${s.name}</span>
+                    <span class="source-badge">${s.chunks} chunks</span>
+                </div>
+            `).join("");
+        }
+
+        function copyText(btn, text) {
+            navigator.clipboard.writeText(text);
+            const orig = btn.innerText;
+            btn.innerText = "✓ Copied!";
+            setTimeout(() => btn.innerText = orig, 1500);
+        }
+
         async function runSearch() {
             const input = document.getElementById("queryInput");
             const q = input.value.trim();
@@ -329,7 +277,27 @@
                 body: JSON.stringify({query: q})
             });
             const data = await res.json();
-            chat.innerHTML += `<div class="msg-bot">${data.output}</div>`;
+
+            if (data.error) {
+                chat.innerHTML += `<div class="match-card">❌ ${data.error}</div>`;
+                return;
+            }
+
+            let html = `<div><div class="telemetry-bar">⚡ C++ K-D Engine | Nodes: ${data.indexed} | Dims: ${data.dims}D | Build: ${data.build_us} µs | Search: ${data.search_us} µs</div>`;
+            data.matches.forEach((m, idx) => {
+                const safeId = `match_${Date.now()}_${idx}`;
+                html += `
+                    <div class="match-card">
+                        <div class="match-header">
+                            <span class="match-rank">Match #${m.rank} • ${m.score}% Relevance</span>
+                            <button class="copy-btn" onclick="copyText(this, document.getElementById('${safeId}').innerText)">📋 Copy</button>
+                        </div>
+                        <pre class="match-body" id="${safeId}">${m.text.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>
+                    </div>
+                `;
+            });
+            html += `</div>`;
+            chat.innerHTML += html;
             chat.scrollTop = chat.scrollHeight;
         }
 
@@ -339,7 +307,7 @@
             if (!note) return;
 
             const status = document.getElementById("statusMsg");
-            status.innerText = "⏳ Encoding note into 384D vector...";
+            status.innerText = "⏳ Indexing snippet...";
 
             const res = await fetch("/add_note", {
                 method: "POST",
@@ -347,7 +315,8 @@
                 body: JSON.stringify({note: note})
             });
             const data = await res.json();
-            status.innerText = `✓ Indexed! Total chunks in C++ K-D Tree: ${data.total}`;
+            status.innerText = `✓ Indexed! Total chunks: ${data.total}`;
+            renderSources(data.sources);
             input.value = "";
         }
 
@@ -356,32 +325,42 @@
             if (!fileInput.files.length) return;
 
             const status = document.getElementById("statusMsg");
-            status.innerText = "⏳ Extracting PDF & building 384D vectors...";
+            status.innerText = "⏳ Extracting text / running OCR...";
 
             const formData = new FormData();
             formData.append("pdf_file", fileInput.files[0]);
 
-            const res = await fetch("/upload_pdf", {
-                method: "POST",
-                body: formData
-            });
+            const res = await fetch("/upload_pdf", { method: "POST", body: formData });
             const data = await res.json();
 
             if (data.error) {
                 status.innerText = "❌ " + data.error;
             } else {
-                status.innerText = `✓ Imported ${data.added_chunks} sentences! Total in C++ Tree: ${data.total}`;
+                status.innerText = `✓ Imported ${data.added_chunks} chunks! Total: ${data.total}`;
+                renderSources(data.sources);
                 fileInput.value = "";
             }
         }
-        async function clearVault() {
-    const status = document.getElementById("statusMsg");
-    status.innerText = "⏳ Clearing index...";
-    const res = await fetch("/clear", { method: "POST" });
-    const data = await res.json();
-    status.innerText = `✓ Vault cleared! Active chunks: ${data.total}`;
-}
 
+        async function loadSample() {
+            const status = document.getElementById("statusMsg");
+            status.innerText = "⏳ Loading sample DSA notes...";
+            const res = await fetch("/load_sample", { method: "POST" });
+            const data = await res.json();
+            status.innerText = `✓ Sample DSA notes loaded! Total chunks: ${data.total}`;
+            renderSources(data.sources);
+        }
+
+        async function clearVault() {
+            const status = document.getElementById("statusMsg");
+            status.innerText = "⏳ Clearing vault...";
+            const res = await fetch("/clear", { method: "POST" });
+            const data = await res.json();
+            status.innerText = `✓ Vault cleared! Active chunks: ${data.total}`;
+            renderSources(data.sources);
+        }
+
+        refreshSources();
     </script>
 </body>
 </html>
