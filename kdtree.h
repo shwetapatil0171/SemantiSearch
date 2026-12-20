@@ -25,3 +25,4 @@ void deleteTree(Node* root);
 VectorPoint linearSearch(const std::vector<VectorPoint>& points, const VectorPoint& target, double& bestDist);
 
 #endif
+
