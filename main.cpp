@@ -8,16 +8,39 @@
 
 using namespace std;
 
+string replaceAll(string str, const string& from, const string& to) {
+    size_t pos = 0;
+    while ((pos = str.find(from, pos)) != string::npos) {
+        str.replace(pos, from.length(), to);
+        pos += to.length();
+    }
+    return str;
+}
+
+string escapeJson(const string& s) {
+    string out;
+    for (char c : s) {
+        if (c == '"') out += "\\\"";
+        else if (c == '\\') out += "\\\\";
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') continue;
+        else if (c == '\t') out += "\\t";
+        else out += c;
+    }
+    return out;
+}
+
 int main() {
     Node* root = nullptr;
     int count = 0;
 
     ifstream file("vectors.txt");
     if (!file.is_open()) {
-        cout << "[Error] vectors.txt not found!\n";
+        cout << "{\"error\": \"vectors.txt not found\"}";
         return 1;
     }
 
+    auto buildStart = chrono::high_resolution_clock::now();
     string line;
     while (getline(file, line)) {
         stringstream ss(line);
@@ -28,14 +51,19 @@ int main() {
         while (ss >> val) {
             pt.numbers.push_back(val);
         }
-        root = insert(root, pt);
-        count++;
+        if (!pt.numbers.empty()) {
+            root = insert(root, pt);
+            count++;
+        }
     }
     file.close();
+    auto buildStop = chrono::high_resolution_clock::now();
+    auto buildUs = chrono::duration_cast<chrono::microseconds>(buildStop - buildStart).count();
 
     ifstream qFile("query.txt");
     if (!qFile.is_open()) {
-        cout << "[Error] query.txt not found!\n";
+        deleteTree(root);
+        cout << "{\"error\": \"query.txt not found\"}";
         return 1;
     }
 
@@ -49,31 +77,38 @@ int main() {
 
     vector<pair<double, Node*>> topMatches;
 
-    auto start = chrono::high_resolution_clock::now();
+    auto searchStart = chrono::high_resolution_clock::now();
     topKSearch(root, query, 3, topMatches);
-    auto stop = chrono::high_resolution_clock::now();
-    auto duration = chrono::duration_cast<chrono::microseconds>(stop - start);
+    auto searchStop = chrono::high_resolution_clock::now();
+    auto searchUs = chrono::duration_cast<chrono::microseconds>(searchStop - searchStart).count();
 
-    cout << "[C++ K-D Engine | Indexed " << count << " chunks | Latency: " << duration.count() << " us]\n";
-    cout << "--------------------------------------------------\n";
+    // Emit structured JSON for the UI cards
+    cout << "{";
+    cout << "\"indexed\": " << count << ",";
+    cout << "\"dims\": " << query.numbers.size() << ",";
+    cout << "\"build_us\": " << buildUs << ",";
+    cout << "\"search_us\": " << searchUs << ",";
+    cout << "\"matches\": [";
 
-    for (int i = 0; i < topMatches.size(); i++) {
-        string cleanText = topMatches[i].second->point.name;
-        replace(cleanText.begin(), cleanText.end(), '_', ' ');
+    for (size_t i = 0; i < topMatches.size(); i++) {
+        string cleanText = replaceAll(topMatches[i].second->point.name, "~SP~", " ");
+        cleanText = replaceAll(cleanText, "~NL~", "\n");
 
-        size_t pos = 0;
-        while ((pos = cleanText.find("~NL~", pos)) != string::npos) {
-            cleanText.replace(pos, 4, "\n");
-            pos += 1;
-        }
-        
         double dist = topMatches[i].first;
         int matchScore = max(0, min(100, (int)round((1.0 - (dist * dist) / 2.0) * 100)));
 
-        cout << "Match #" << (i + 1) << " [" << matchScore << "% Relevance]:\n";
-        cout << cleanText << "\n\n";
+        cout << "{";
+        cout << "\"rank\": " << (i + 1) << ",";
+        cout << "\"score\": " << matchScore << ",";
+        cout << "\"text\": \"" << escapeJson(cleanText) << "\"";
+        cout << "}";
+        if (i + 1 < topMatches.size()) cout << ",";
     }
 
+    cout << "]}";
+
+    // Free all heap memory cleanly
+    deleteTree(root);
     return 0;
 }
 
