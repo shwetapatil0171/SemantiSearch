@@ -21,6 +21,7 @@ struct Node {
 double getDistance(const VectorPoint& p1, const VectorPoint& p2);
 Node* insert(Node* root, VectorPoint pt, int depth = 0);
 void topKSearch(Node* root, const VectorPoint& target, int kResults, std::vector<std::pair<double, Node*>>& bestList, int depth = 0);
+void deleteTree(Node* root);
 VectorPoint linearSearch(const std::vector<VectorPoint>& points, const VectorPoint& target, double& bestDist);
 
 #endif
