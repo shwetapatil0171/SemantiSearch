@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import subprocess
 import fitz  # PyMuPDF
 import pytesseract
@@ -16,14 +17,14 @@ vectorizer = None
 svd = None
 
 def normalize_words(text):
-    text = text.lower().replace("~nl~", " ")
+    text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
     return re.sub(r'(ing|ed|es|e|s)\b', '', text)
 
 def rebuild_vectors():
     global vectorizer, svd
     if not os.path.exists("notes.txt"):
         with open("notes.txt", "w", encoding="utf-8") as f:
-            f.write("[System] SemantiSearch knowledge base initialized.")
+            f.write("[System_Guide]~NL~Welcome to SemantiSearch! Upload a PDF or load the Sample DSA Notes to test instant C++ K-D Tree retrieval.")
 
     with open("notes.txt", "r", encoding="utf-8") as f:
         notes = [line.strip() for line in f if line.strip()]
@@ -48,16 +49,33 @@ def rebuild_vectors():
 
     with open("vectors.txt", "w", encoding="utf-8") as f:
         for note, vec in zip(notes, embeddings):
-            safe_label = note.replace(" ", "_")
+            # Use ~SP~ instead of '_' so snake_case code variable names stay intact!
+            safe_label = note.replace(" ", "~SP~")
             vec_str = " ".join(f"{val:.6f}" for val in vec)
             f.write(f"{safe_label} {vec_str}\n")
     return len(notes)
+
+def get_indexed_sources():
+    if not os.path.exists("notes.txt"):
+        return []
+    sources = {}
+    with open("notes.txt", "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("[") and "]" in line:
+                tag = line[1:line.index("]")]
+                sources[tag] = sources.get(tag, 0) + 1
+    return [{"name": k, "chunks": v} for k, v in sources.items()]
 
 rebuild_vectors()
 
 @app.route("/")
 def home():
     return render_template("index.html")
+
+@app.route("/sources", methods=["GET"])
+def sources():
+    return jsonify({"sources": get_indexed_sources()})
 
 @app.route("/search", methods=["POST"])
 def search():
@@ -76,17 +94,35 @@ def search():
         f.write(" ".join(f"{val:.6f}" for val in q_vec))
 
     result = subprocess.run([CPP_BINARY], capture_output=True, text=True)
-    return jsonify({"output": result.stdout.strip()})
+    try:
+        parsed = json.loads(result.stdout.strip())
+        return jsonify(parsed)
+    except Exception:
+        return jsonify({"error": "C++ engine parse error", "raw": result.stdout})
 
 @app.route("/add_note", methods=["POST"])
 def add_note():
     new_note = request.json.get("note", "").strip()
     if new_note:
+        formatted = new_note.replace("\n", "~NL~")
         with open("notes.txt", "a", encoding="utf-8") as f:
-            f.write("\n[Manual_Note] " + new_note)
+            f.write("\n[Manual_Note]~NL~" + formatted)
         count = rebuild_vectors()
-        return jsonify({"status": "added", "total": count})
+        return jsonify({"status": "added", "total": count, "sources": get_indexed_sources()})
     return jsonify({"error": "Empty note"})
+
+@app.route("/load_sample", methods=["POST"])
+def load_sample():
+    samples = [
+        "[Sample_DSA_Notes.pdf]~NL~--- [Page 1] ---~NL~Complete C Program: Create and Display a Singly Linked List~NL~#include <stdio.h>~NL~#include <stdlib.h>~NL~struct node { int data; struct node *next; };~NL~int main() {~NL~    struct node *head = malloc(sizeof(struct node));~NL~    struct node *second = malloc(sizeof(struct node));~NL~    head->data = 10; head->next = second;~NL~    second->data = 20; second->next = NULL;~NL~    struct node *temp = head;~NL~    while (temp != NULL) { printf(\"%d -> \", temp->data); temp = temp->next; }~NL~    printf(\"NULL\\n\");~NL~    free(head); free(second);~NL~    return 0;~NL~}",
+        "[Sample_DSA_Notes.pdf]~NL~--- [Page 2] ---~NL~Circular Ring Buffer in UART Embedded Systems:~NL~A circular buffer is a fixed-size data structure where the end wraps around to connect directly to the first element. Used in UART serial communication to buffer incoming sensor data from Bluetooth, DHT11 temperature sensors, and GSR modules without losing bytes.",
+        "[Sample_DSA_Notes.pdf]~NL~--- [Page 3] ---~NL~Quick Sort Partition Algorithm:~NL~QUICK_SORT(A, low, high): Pick the last element as pivot, partition the array so elements smaller than pivot move left and larger elements move right, then recursively sort both sub-arrays. Average time complexity: O(N log N)."
+    ]
+    with open("notes.txt", "a", encoding="utf-8") as f:
+        for s in samples:
+            f.write("\n" + s)
+    count = rebuild_vectors()
+    return jsonify({"total": count, "sources": get_indexed_sources()})
 
 @app.route("/upload_pdf", methods=["POST"])
 def upload_pdf():
@@ -104,8 +140,6 @@ def upload_pdf():
     all_lines = []
     for page_num, page in enumerate(doc, start=1):
         text = page.get_text().strip()
-        
-        # If page has little/no digital text (scanned or handwritten), run OCR
         if len(text) < 30:
             pix = page.get_pixmap(dpi=200)
             img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
@@ -141,15 +175,14 @@ def upload_pdf():
             f.write("\n" + chunk)
 
     total_count = rebuild_vectors()
-    return jsonify({"added_chunks": len(chunks), "total": total_count})
+    return jsonify({"added_chunks": len(chunks), "total": total_count, "sources": get_indexed_sources()})
 
 @app.route("/clear", methods=["POST"])
 def clear_notes():
     with open("notes.txt", "w", encoding="utf-8") as f:
-        f.write("[System] SemantiSearch knowledge base initialized.")
+        f.write("[System_Guide]~NL~Vault cleared! Upload a PDF or load Sample DSA Notes to begin.")
     total_count = rebuild_vectors()
-    return jsonify({"total": total_count})
+    return jsonify({"total": total_count, "sources": get_indexed_sources()})
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
-
