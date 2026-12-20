@@ -6,7 +6,7 @@ using namespace std;
 
 double getDistance(const VectorPoint& p1, const VectorPoint& p2) {
     if (p1.numbers.size() != p2.numbers.size() || p1.numbers.empty()) {
-        return 1e9; // Dimension mismatch safety guard
+        return 1e9;
     }
     double sum = 0.0;
     for (size_t i = 0; i < p1.numbers.size(); i++) {
@@ -54,7 +54,6 @@ void topKSearch(Node* root, const VectorPoint& target, int kResults, vector<pair
     }
 }
 
-// Post-order recursive destructor to prevent heap memory leaks
 void deleteTree(Node* root) {
     if (root == nullptr) return;
     deleteTree(root->left);
@@ -62,7 +61,7 @@ void deleteTree(Node* root) {
     delete root;
 }
 
-VectorPoint linearSearch(const vector<VectorPoint>& points, const vector<VectorPoint>& target, double& bestDist) {
+VectorPoint linearSearch(const vector<VectorPoint>& points, const VectorPoint& target, double& bestDist) {
     VectorPoint bestPoint;
     bestDist = 1e9;
 
@@ -75,5 +74,6 @@ VectorPoint linearSearch(const vector<VectorPoint>& points, const vector<VectorP
     }
     return bestPoint;
 }
+
 
 
