@@ -2,6 +2,7 @@ import io
 import os
 import re
 import json
+import threading
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 import fitz  # PyMuPDF
@@ -17,52 +18,57 @@ CPP_BINARY = ".\\semantisearch.exe" if os.name == "nt" else "./semantisearch"
 
 vectorizer = None
 svd = None
+index_lock = threading.Lock()
+bg_status = {"running": False, "done": 0, "total": 0}
 
 def normalize_words(text):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
+    # Fix common typos found in study PDFs so semantic search still matches cleanly
+    text = text.replace("liked list", "linked list").replace("progarm", "program").replace("elment", "element")
     if any(tok in text for tok in ("#include", "int main", "void ", "struct ", "malloc(")):
         text += " code program implementation c program"
     return re.sub(r'(ing|ed|es|e|s)\b', '', text)
 
 def rebuild_vectors():
     global vectorizer, svd
-    if not os.path.exists("notes.txt"):
-        with open("notes.txt", "w", encoding="utf-8") as f:
-            f.write("[System_Guide]~NL~Welcome to SemantiSearch! Upload a PDF or load the Sample DSA Notes to test instant retrieval.")
+    with index_lock:
+        if not os.path.exists("notes.txt"):
+            with open("notes.txt", "w", encoding="utf-8") as f:
+                f.write("[System_Guide]~NL~Welcome to SemantiSearch! Upload a PDF or load the Sample DSA Notes to test instant retrieval.")
 
-    with open("notes.txt", "r", encoding="utf-8") as f:
-        seen = set()
-        notes = []
-        for line in f:
-            s = line.strip()
-            if s and s not in seen:
-                seen.add(s)
-                notes.append(s)
+        with open("notes.txt", "r", encoding="utf-8") as f:
+            seen = set()
+            notes = []
+            for line in f:
+                s = line.strip()
+                if s and s not in seen:
+                    seen.add(s)
+                    notes.append(s)
 
-    clean_notes = [normalize_words(n) for n in notes]
+        clean_notes = [normalize_words(n) for n in notes]
 
-    vectorizer = TfidfVectorizer(
-        stop_words="english",
-        max_features=3000,
-        ngram_range=(1, 2),
-        sublinear_tf=True
-    )
-    tfidf_matrix = vectorizer.fit_transform(clean_notes)
+        vectorizer = TfidfVectorizer(
+            stop_words="english",
+            max_features=3000,
+            ngram_range=(1, 2),
+            sublinear_tf=True
+        )
+        tfidf_matrix = vectorizer.fit_transform(clean_notes)
 
-    n_components = min(64, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
-    if n_components >= 2:
-        svd = TruncatedSVD(n_components=n_components, random_state=42)
-        embeddings = normalize(svd.fit_transform(tfidf_matrix))
-    else:
-        svd = None
-        embeddings = normalize(tfidf_matrix.toarray())
+        n_components = min(64, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
+        if n_components >= 2:
+            svd = TruncatedSVD(n_components=n_components, random_state=42)
+            embeddings = normalize(svd.fit_transform(tfidf_matrix))
+        else:
+            svd = None
+            embeddings = normalize(tfidf_matrix.toarray())
 
-    with open("vectors.txt", "w", encoding="utf-8") as f:
-        for note, vec in zip(notes, embeddings):
-            safe_label = note.replace(" ", "~SP~")
-            vec_str = " ".join(f"{val:.6f}" for val in vec)
-            f.write(f"{safe_label} {vec_str}\n")
-    return len(notes)
+        with open("vectors.txt", "w", encoding="utf-8") as f:
+            for note, vec in zip(notes, embeddings):
+                safe_label = note.replace(" ", "~SP~")
+                vec_str = " ".join(f"{val:.6f}" for val in vec)
+                f.write(f"{safe_label} {vec_str}\n")
+        return len(notes)
 
 def get_indexed_sources():
     if not os.path.exists("notes.txt"):
@@ -115,7 +121,7 @@ def clean_pdf_lines(raw_lines):
 
         is_code = bool(code_line_pat.match(trimmed))
         prev_is_code = bool(code_line_pat.match(prev_trimmed))
-        is_heading = bool(re.match(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)*[:\.\)]\s+|[A-Z]\.\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|Step\s+\d+|Case\s+[Ss]tudy\s+\d+|CREATE\s+[A-Z\s]+|Simple C Program|C Program)', trimmed))
+        is_heading = bool(re.match(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)*[:\.\)]\s+|[A-Z]\.\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|Step\s+\d+|Case\s+[Ss]tudy\s+\d+|CREATE\s+[A-Z\s]+|Simple C Program|C Program|Question Bank)', trimmed))
         is_bullet = bool(re.match(r'^([•\-\*▪➢○❖●]|\d+[\.\)])\s+', trimmed))
         is_page_tag = trimmed.startswith("--- [Page ")
         prev_is_page_tag = prev_trimmed.startswith("--- [Page ")
@@ -128,11 +134,75 @@ def clean_pdf_lines(raw_lines):
 
     return merged
 
+def make_chunks_from_pages(clean_filename, page_texts_dict):
+    all_lines = []
+    for page_num in sorted(page_texts_dict.keys()):
+        all_lines.append(f"--- [Page {page_num}] ---")
+        all_lines.extend(clean_pdf_lines(page_texts_dict[page_num].splitlines()))
+
+    chunks = []
+    current_lines = []
+    current_len = 0
+    brace_depth = 0
+    topic_break_pat = re.compile(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+\.\d+[:\.\)]\s+|Simple C Program|C Program|Program\s*:|Code\s*:|Case\s+[Ss]tudy\s+\d+)', re.IGNORECASE)
+    qbank_pat = re.compile(r'^Question Bank', re.IGNORECASE)
+
+    for line in all_lines:
+        trimmed = line.strip()
+        is_qbank_start = bool(qbank_pat.match(trimmed))
+        is_new_topic = bool(topic_break_pat.match(trimmed))
+
+        # Always isolate Question Bank sections so they never mix with previous code pages
+        if is_qbank_start and current_len >= 150 and brace_depth <= 0:
+            chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
+            current_lines = []
+            current_len = 0
+        elif current_len >= 1100 and is_new_topic and brace_depth <= 0:
+            chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
+            current_lines = []
+            current_len = 0
+
+        current_lines.append(line)
+        current_len += len(line) + 4
+        brace_depth += line.count("{") - line.count("}")
+
+        if current_len >= 2600 and brace_depth <= 0:
+            chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
+            current_lines = []
+            current_len = 0
+
+    if current_lines:
+        chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
+    return chunks
+
 def ocr_single_page(page_data):
     page_num, png_bytes = page_data
     img = Image.open(io.BytesIO(png_bytes))
-    text = pytesseract.image_to_string(img, config="--psm 6")
+    text = pytesseract.image_to_string(img, config="--oem 1 --psm 6")
     return page_num, text
+
+def background_ocr_worker(clean_filename, remaining_tasks, total_pages):
+    global bg_status
+    try:
+        batch_size = 12
+        for i in range(0, len(remaining_tasks), batch_size):
+            batch = remaining_tasks[i:i + batch_size]
+            batch_texts = {}
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                for page_num, ocr_text in executor.map(ocr_single_page, batch):
+                    if ocr_text.strip():
+                        batch_texts[page_num] = ocr_text
+                    bg_status["done"] += 1
+
+            if batch_texts:
+                new_chunks = make_chunks_from_pages(clean_filename, batch_texts)
+                with index_lock:
+                    with open("notes.txt", "a", encoding="utf-8") as f:
+                        for c in new_chunks:
+                            f.write("\n" + c)
+                rebuild_vectors()
+    finally:
+        bg_status["running"] = False
 
 rebuild_vectors()
 
@@ -142,7 +212,7 @@ def home():
 
 @app.route("/sources", methods=["GET"])
 def sources():
-    return jsonify({"sources": get_indexed_sources()})
+    return jsonify({"sources": get_indexed_sources(), "bg_status": bg_status})
 
 @app.route("/search", methods=["POST"])
 def search():
@@ -150,17 +220,19 @@ def search():
     if not query:
         return jsonify({"error": "Empty query"})
 
-    clean_query = normalize_words(query)
-    q_tfidf = vectorizer.transform([clean_query])
-    if svd is not None:
-        q_vec = normalize(svd.transform(q_tfidf))[0]
-    else:
-        q_vec = normalize(q_tfidf.toarray())[0]
+    with index_lock:
+        clean_query = normalize_words(query)
+        q_tfidf = vectorizer.transform([clean_query])
+        if svd is not None:
+            q_vec = normalize(svd.transform(q_tfidf))[0]
+        else:
+            q_vec = normalize(q_tfidf.toarray())[0]
 
-    with open("query.txt", "w", encoding="utf-8") as f:
-        f.write(" ".join(f"{val:.6f}" for val in q_vec))
+        with open("query.txt", "w", encoding="utf-8") as f:
+            f.write(" ".join(f"{val:.6f}" for val in q_vec))
 
-    result = subprocess.run([CPP_BINARY], capture_output=True, text=True)
+        result = subprocess.run([CPP_BINARY], capture_output=True, text=True)
+
     try:
         parsed = json.loads(result.stdout.strip())
         wants_questions = any(w in query.lower() for w in ("question bank", "exam", "marks", "btl", "q.1", "q.2"))
@@ -173,9 +245,8 @@ def search():
                 continue
             seen_texts.add(txt)
 
-            # Penalize Question Bank lists unless user explicitly asked for exam questions
-            is_qbank = ("Q. No." in txt and "Marks" in txt) or len(re.findall(r'\bQ\.\d+\b', txt)) >= 3
-            adjusted_score = m["score"] - (18 if (is_qbank and not wants_questions) else 0)
+            is_qbank = ("Question Bank" in txt) or ("Q. No." in txt and "Marks" in txt) or len(re.findall(r'\bQ\.\d+\b', txt)) >= 3
+            adjusted_score = m["score"] - (35 if (is_qbank and not wants_questions) else 0)
             m["_sort_score"] = adjusted_score
             unique_matches.append(m)
 
@@ -194,8 +265,9 @@ def add_note():
     new_note = request.json.get("note", "").strip()
     if new_note:
         formatted = new_note.replace("\n", "~NL~")
-        with open("notes.txt", "a", encoding="utf-8") as f:
-            f.write("\n[Manual_Note]~NL~" + formatted)
+        with index_lock:
+            with open("notes.txt", "a", encoding="utf-8") as f:
+                f.write("\n[Manual_Note]~NL~" + formatted)
         count = rebuild_vectors()
         return jsonify({"status": "added", "total": count, "sources": get_indexed_sources()})
     return jsonify({"error": "Empty note"})
@@ -207,14 +279,16 @@ def load_sample():
         "[Sample_DSA_Notes.pdf]~NL~--- [Page 2] ---~NL~Circular Ring Buffer in UART Embedded Systems:~NL~A circular buffer is a fixed-size data structure where the end wraps around to connect directly to the first element. Used in UART serial communication to buffer incoming sensor data from Bluetooth, DHT11 temperature sensors, and GSR modules without losing bytes.",
         "[Sample_DSA_Notes.pdf]~NL~--- [Page 3] ---~NL~Quick Sort Partition Algorithm:~NL~QUICK_SORT(A, low, high): Pick the last element as pivot, partition the array so elements smaller than pivot move left and larger elements move right, then recursively sort both sub-arrays. Average time complexity: O(N log N)."
     ]
-    with open("notes.txt", "a", encoding="utf-8") as f:
-        for s in samples:
-            f.write("\n" + s)
+    with index_lock:
+        with open("notes.txt", "a", encoding="utf-8") as f:
+            for s in samples:
+                f.write("\n" + s)
     count = rebuild_vectors()
     return jsonify({"total": count, "sources": get_indexed_sources()})
 
 @app.route("/upload_pdf", methods=["POST"])
 def upload_pdf():
+    global bg_status
     if "pdf_file" not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
 
@@ -243,70 +317,56 @@ def upload_pdf():
         if len(text) >= 40:
             final_page_texts[page_num] = text
         elif is_scanned_pdf:
-            pix = page.get_pixmap(dpi=150)
+            pix = page.get_pixmap(dpi=130)
             ocr_tasks.append((page_num, pix.tobytes("png")))
 
-    if ocr_tasks:
+    immediate_tasks = ocr_tasks[:10]
+    remaining_tasks = ocr_tasks[10:]
+
+    if immediate_tasks:
         with ThreadPoolExecutor(max_workers=4) as executor:
-            for page_num, ocr_text in executor.map(ocr_single_page, ocr_tasks):
+            for page_num, ocr_text in executor.map(ocr_single_page, immediate_tasks):
                 if ocr_text.strip():
                     final_page_texts[page_num] = ocr_text
 
-    all_lines = []
-    for page_num in sorted(final_page_texts.keys()):
-        all_lines.append(f"--- [Page {page_num}] ---")
-        all_lines.extend(clean_pdf_lines(final_page_texts[page_num].splitlines()))
-
-    # Smart topic-boundary chunking: keeps complete C programs intact without cutting mid-brace
-    chunks = []
-    current_lines = []
-    current_len = 0
-    brace_depth = 0
-
-    topic_break_pat = re.compile(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+\.\d+[:\.\)]\s+|Simple C Program|C Program|Program\s*:|Code\s*:|Case\s+[Ss]tudy\s+\d+|Question Bank)', re.IGNORECASE)
-
-    for line in all_lines:
-        trimmed = line.strip()
-        is_new_topic = bool(topic_break_pat.match(trimmed))
-
-        # Break cleanly at a new topic once we have a decent chunk, and NEVER inside open C braces
-        if current_len >= 1100 and is_new_topic and brace_depth <= 0:
-            chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
-            current_lines = []
-            current_len = 0
-
-        current_lines.append(line)
-        current_len += len(line) + 4
-        brace_depth += line.count("{") - line.count("}")
-
-        # Hard cap at 2600 chars so huge programs stay in one card
-        if current_len >= 2600 and brace_depth <= 0:
-            chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
-            current_lines = []
-            current_len = 0
-
-    if current_lines:
-        chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
-
-    if not chunks:
+    chunks = make_chunks_from_pages(clean_filename, final_page_texts)
+    if not chunks and not remaining_tasks:
         return jsonify({"error": "Could not extract text or handwriting from PDF"}), 400
 
-    with open("notes.txt", "a", encoding="utf-8") as f:
-        for chunk in chunks:
-            f.write("\n" + chunk)
+    if chunks:
+        with index_lock:
+            with open("notes.txt", "a", encoding="utf-8") as f:
+                for chunk in chunks:
+                    f.write("\n" + chunk)
+        total_count = rebuild_vectors()
+    else:
+        total_count = len(get_indexed_sources())
 
-    total_count = rebuild_vectors()
-    return jsonify({"added_chunks": len(chunks), "total": total_count, "sources": get_indexed_sources()})
+    if remaining_tasks:
+        bg_status = {"running": True, "done": len(immediate_tasks), "total": len(ocr_tasks)}
+        t = threading.Thread(
+            target=background_ocr_worker,
+            args=(clean_filename, remaining_tasks, len(doc)),
+            daemon=True
+        )
+        t.start()
+
+    return jsonify({
+        "added_chunks": len(chunks),
+        "total": total_count,
+        "sources": get_indexed_sources(),
+        "background_ocr": bool(remaining_tasks)
+    })
 
 @app.route("/clear", methods=["POST"])
 def clear_notes():
-    with open("notes.txt", "w", encoding="utf-8") as f:
-        f.write("[System_Guide]~NL~Vault cleared! Upload a PDF or load Sample DSA Notes to begin.")
+    with index_lock:
+        with open("notes.txt", "w", encoding="utf-8") as f:
+            f.write("[System_Guide]~NL~Vault cleared! Upload a PDF or load Sample DSA Notes to begin.")
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
-
 
 
