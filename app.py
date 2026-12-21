@@ -117,53 +117,7 @@ def get_indexed_sources():
     return [{"name": k, "chunks": v, "has_pdf": False} for k, v in sources.items()]
 
 def extract_page_structured(page):
-    plain_text = page.get_text().strip()
-    if len(plain_text) < 40:
-        return plain_text
-
-    try:
-        if len(page.get_drawings()) < 10:
-            return plain_text
-
-        tables = page.find_tables()
-        if not tables or not tables.tables:
-            return plain_text
-
-        table_blocks = []
-        for tab in tables.tables:
-            rows = tab.extract()
-            formatted_rows = []
-            for r in rows:
-                cells = [re.sub(r'\s+', ' ', (c or '')).strip() for c in r]
-                if any(cells):
-                    formatted_rows.append("| " + " | ".join(cells) + " |")
-            if formatted_rows:
-                table_blocks.append((tab.bbox[1], "\n".join(formatted_rows)))
-
-        if not table_blocks:
-            return plain_text
-
-        text_blocks = []
-        for blk in page.get_text("blocks"):
-            if blk[6] != 0:
-                continue
-            bx0, by0, bx1, by1, btext = blk[0], blk[1], blk[2], blk[3], blk[4].strip()
-            if not btext:
-                continue
-            in_table = False
-            for tab in tables.tables:
-                tx0, ty0, tx1, ty1 = tab.bbox
-                if bx0 >= tx0 - 4 and by0 >= ty0 - 4 and bx1 <= tx1 + 4 and by1 <= ty1 + 4:
-                    in_table = True
-                    break
-            if not in_table:
-                text_blocks.append((by0, btext))
-
-        combined = sorted(text_blocks + table_blocks, key=lambda item: item[0])
-        result = "\n".join(item[1] for item in combined).strip()
-        return result if result else plain_text
-    except Exception:
-        return plain_text
+    return page.get_text("text").strip()
 
 def clean_pdf_lines(raw_lines):
     noise_patterns = [
@@ -421,7 +375,6 @@ def upload_pdf():
 
         if is_scanned_pdf and scanned_page_nums:
             ocr_progress = {"active": True, "done": 0, "total": len(scanned_page_nums)}
-            # Process OCR in small batches of 6 pages to keep RAM well under 512MB
             batch_size = 6
             for i in range(0, len(scanned_page_nums), batch_size):
                 batch_nums = scanned_page_nums[i:i + batch_size]
@@ -476,4 +429,5 @@ def clear_notes():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
+
 
