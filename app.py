@@ -100,7 +100,10 @@ def get_indexed_sources():
             seen.add(line)
             if line.startswith("[") and "]" in line:
                 tag = line[1:line.index("]")]
+                if tag == "System_Guide":
+                    continue
                 sources[tag] = sources.get(tag, 0) + 1
+
     saved_pdfs = set(os.listdir(PDF_DIR)) if os.path.exists(PDF_DIR) else set()
     return [
         {"name": k, "chunks": v, "has_pdf": k in saved_pdfs}
