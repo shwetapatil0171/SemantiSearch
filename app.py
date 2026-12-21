@@ -19,11 +19,10 @@ CPP_BINARY = ".\\semantisearch.exe" if os.name == "nt" else "./semantisearch"
 vectorizer = None
 svd = None
 index_lock = threading.Lock()
-bg_status = {"running": False, "done": 0, "total": 0}
+ocr_progress = {"active": False, "done": 0, "total": 0}
 
 def normalize_words(text):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
-    # Fix common typos found in study PDFs so semantic search still matches cleanly
     text = text.replace("liked list", "linked list").replace("progarm", "program").replace("elment", "element")
     if any(tok in text for tok in ("#include", "int main", "void ", "struct ", "malloc(")):
         text += " code program implementation c program"
@@ -152,7 +151,6 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
         is_qbank_start = bool(qbank_pat.match(trimmed))
         is_new_topic = bool(topic_break_pat.match(trimmed))
 
-        # Always isolate Question Bank sections so they never mix with previous code pages
         if is_qbank_start and current_len >= 150 and brace_depth <= 0:
             chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
             current_lines = []
@@ -175,34 +173,13 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
         chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
     return chunks
 
-def ocr_single_page(page_data):
+def ocr_single_image(page_data):
+    global ocr_progress
     page_num, png_bytes = page_data
     img = Image.open(io.BytesIO(png_bytes))
     text = pytesseract.image_to_string(img, config="--oem 1 --psm 6")
+    ocr_progress["done"] += 1
     return page_num, text
-
-def background_ocr_worker(clean_filename, remaining_tasks, total_pages):
-    global bg_status
-    try:
-        batch_size = 12
-        for i in range(0, len(remaining_tasks), batch_size):
-            batch = remaining_tasks[i:i + batch_size]
-            batch_texts = {}
-            with ThreadPoolExecutor(max_workers=4) as executor:
-                for page_num, ocr_text in executor.map(ocr_single_page, batch):
-                    if ocr_text.strip():
-                        batch_texts[page_num] = ocr_text
-                    bg_status["done"] += 1
-
-            if batch_texts:
-                new_chunks = make_chunks_from_pages(clean_filename, batch_texts)
-                with index_lock:
-                    with open("notes.txt", "a", encoding="utf-8") as f:
-                        for c in new_chunks:
-                            f.write("\n" + c)
-                rebuild_vectors()
-    finally:
-        bg_status["running"] = False
 
 rebuild_vectors()
 
@@ -212,7 +189,11 @@ def home():
 
 @app.route("/sources", methods=["GET"])
 def sources():
-    return jsonify({"sources": get_indexed_sources(), "bg_status": bg_status})
+    return jsonify({"sources": get_indexed_sources()})
+
+@app.route("/upload_progress", methods=["GET"])
+def upload_progress():
+    return jsonify(ocr_progress)
 
 @app.route("/search", methods=["POST"])
 def search():
@@ -288,7 +269,7 @@ def load_sample():
 
 @app.route("/upload_pdf", methods=["POST"])
 def upload_pdf():
-    global bg_status
+    global ocr_progress
     if "pdf_file" not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
 
@@ -300,62 +281,50 @@ def upload_pdf():
     pdf_bytes = file.read()
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
 
-    extracted_pages = []
+    final_page_texts = {}
+    scanned_page_nums = []
     text_pages_count = 0
+
     for page_num, page in enumerate(doc, start=1):
         text = page.get_text().strip()
         if len(text) >= 40:
             text_pages_count += 1
-        extracted_pages.append((page_num, page, text))
+            final_page_texts[page_num] = text
+        else:
+            scanned_page_nums.append(page_num)
 
     is_scanned_pdf = (text_pages_count / max(len(doc), 1)) < 0.20
 
-    ocr_tasks = []
-    final_page_texts = {}
+    if is_scanned_pdf and scanned_page_nums:
+        ocr_progress = {"active": True, "done": 0, "total": len(scanned_page_nums)}
+        try:
+            # Render fast 1-channel greyscale at 110 DPI (3x faster than 200 DPI RGB)
+            img_tasks = []
+            for pnum in scanned_page_nums:
+                pix = doc[pnum - 1].get_pixmap(dpi=110, colorspace=fitz.csGRAY)
+                img_tasks.append((pnum, pix.tobytes("png")))
 
-    for page_num, page, text in extracted_pages:
-        if len(text) >= 40:
-            final_page_texts[page_num] = text
-        elif is_scanned_pdf:
-            pix = page.get_pixmap(dpi=130)
-            ocr_tasks.append((page_num, pix.tobytes("png")))
-
-    immediate_tasks = ocr_tasks[:10]
-    remaining_tasks = ocr_tasks[10:]
-
-    if immediate_tasks:
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            for page_num, ocr_text in executor.map(ocr_single_page, immediate_tasks):
-                if ocr_text.strip():
-                    final_page_texts[page_num] = ocr_text
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                for pnum, ocr_text in executor.map(ocr_single_image, img_tasks):
+                    if ocr_text.strip():
+                        final_page_texts[pnum] = ocr_text
+        finally:
+            ocr_progress["active"] = False
 
     chunks = make_chunks_from_pages(clean_filename, final_page_texts)
-    if not chunks and not remaining_tasks:
+    if not chunks:
         return jsonify({"error": "Could not extract text or handwriting from PDF"}), 400
 
-    if chunks:
-        with index_lock:
-            with open("notes.txt", "a", encoding="utf-8") as f:
-                for chunk in chunks:
-                    f.write("\n" + chunk)
-        total_count = rebuild_vectors()
-    else:
-        total_count = len(get_indexed_sources())
-
-    if remaining_tasks:
-        bg_status = {"running": True, "done": len(immediate_tasks), "total": len(ocr_tasks)}
-        t = threading.Thread(
-            target=background_ocr_worker,
-            args=(clean_filename, remaining_tasks, len(doc)),
-            daemon=True
-        )
-        t.start()
+    with index_lock:
+        with open("notes.txt", "a", encoding="utf-8") as f:
+            for chunk in chunks:
+                f.write("\n" + chunk)
+    total_count = rebuild_vectors()
 
     return jsonify({
         "added_chunks": len(chunks),
         "total": total_count,
-        "sources": get_indexed_sources(),
-        "background_ocr": bool(remaining_tasks)
+        "sources": get_indexed_sources()
     })
 
 @app.route("/clear", methods=["POST"])
@@ -368,5 +337,3 @@ def clear_notes():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
-
-
