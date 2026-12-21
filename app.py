@@ -288,16 +288,24 @@ def search():
             seen_texts.add(txt)
 
             score = m["score"]
+            low_txt = txt.lower().replace("liked list", "linked list")
+
             is_qbank = ("Question Bank" in txt) or ("Q. No." in txt and "Marks" in txt) or len(re.findall(r'\bQ\.\d+\b', txt)) >= 3
             if is_qbank and not wants_questions:
                 score -= 35
 
             if is_definition_query:
-                low_txt = txt.lower()
                 if "--- [page 1] ---" in low_txt or "--- [page 2] ---" in low_txt:
                     score += 10
                 if any(k in low_txt for k in ("introduction", "definition", "is a device", "converts analog", "converts digital", "overview")):
                     score += 8
+
+            core_terms = [w for w in re.findall(r'[a-z]{3,}', q_lower) if w not in ("code", "complete", "program", "what", "the", "for", "with", "using")]
+            if core_terms and all(term in low_txt for term in core_terms):
+                score += 12
+
+            if "singly" in q_lower and "doubly" not in q_lower and "doubly linked list" in low_txt:
+                score -= 12
 
             m["_sort_score"] = score
             unique_matches.append(m)
@@ -429,5 +437,3 @@ def clear_notes():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
-
-
