@@ -150,7 +150,7 @@
         #results-area {
             display: flex;
             flex-direction: column;
-            gap: 22px;
+            gap: 24px;
         }
 
         .empty-state {
@@ -171,7 +171,7 @@
         .query-group {
             display: flex;
             flex-direction: column;
-            gap: 14px;
+            gap: 12px;
         }
 
         .query-heading {
@@ -189,7 +189,7 @@
             color: var(--text-primary);
         }
 
-        .telemetry-pill {
+        .telemetry-pill, .score-badge {
             font-size: 0.8rem;
             color: var(--success);
             background: var(--success-soft);
@@ -198,7 +198,8 @@
             font-weight: 600;
             display: none;
         }
-        body.show-tech .telemetry-pill { display: inline-block; }
+        body.show-tech .telemetry-pill,
+        body.show-tech .score-badge { display: inline-block; }
 
         .result-card {
             background: var(--card-bg);
@@ -231,29 +232,20 @@
         }
 
         .rank-badge {
-            font-size: 0.82rem;
+            font-size: 0.84rem;
             font-weight: 700;
-            padding: 3px 10px;
+            padding: 3px 11px;
             border-radius: 6px;
             background: var(--accent-soft);
             color: var(--accent);
         }
 
-        .score-badge {
-            font-size: 0.82rem;
-            font-weight: 600;
-            color: var(--success);
-            background: var(--success-soft);
-            padding: 3px 10px;
-            border-radius: 6px;
-        }
-
         .source-pill {
-            font-size: 0.82rem;
+            font-size: 0.84rem;
             font-weight: 600;
             color: var(--text-secondary);
             background: #f1f5f9;
-            padding: 3px 10px;
+            padding: 3px 11px;
             border-radius: 6px;
         }
 
@@ -280,6 +272,13 @@
             font-weight: 700;
             color: var(--text-primary);
             line-height: 1.35;
+        }
+
+        .sub-heading {
+            margin: 14px 0 6px 0;
+            font-size: 1.07rem;
+            font-weight: 700;
+            color: var(--text-primary);
         }
 
         .result-content {
@@ -320,7 +319,7 @@
         .code-snippet {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
-            border-left: 3px solid #94a3b8;
+            border-left: 3px solid var(--accent);
             border-radius: 8px;
             padding: 12px 15px;
             font-family: 'Consolas', 'Courier New', monospace;
@@ -329,7 +328,35 @@
             color: #0f172a;
             overflow-x: auto;
             white-space: pre-wrap;
-            margin: 10px 0 0 0;
+            margin: 10px 0;
+        }
+
+        .more-toggle-btn {
+            align-self: flex-start;
+            background: var(--card-bg);
+            border: 1px solid #cbd5e1;
+            color: var(--text-secondary);
+            padding: 7px 14px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            width: auto;
+        }
+        .more-toggle-btn:hover {
+            background: #f8fafc;
+            color: var(--text-primary);
+            border-color: #94a3b8;
+        }
+
+        .extra-matches {
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .extra-matches.open {
+            display: flex;
         }
 
         .sidebar-card {
@@ -562,26 +589,35 @@
             return htmlText.replace(regex, `<mark style="background:#fef08a; color:#0f172a; padding:1px 4px; border-radius:4px;">$1</mark>`);
         }
 
+        function isCodeLine(line) {
+            const t = line.trim();
+            return /^(#include|#define|void\s+|int\s+|char\s+|float\s+|bool\s+|struct\s+|typedef\s+|if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case\s+|default:|return\s+|printf\s*\(|scanf\s*\(|malloc\s*\(|free\s*\(|strcpy\s*\(|\/\/|\/\*|\*\/|\{|\}|[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=))/.test(t);
+        }
+
         function parseAndStructureMatch(rawText, query) {
             let lines = rawText.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== "");
             let sourceName = "";
-            let pageLabel = "";
+            let pageNumbers = [];
 
             if (lines.length && /^\[.+\]$/.test(lines[0].trim())) {
                 sourceName = cleanFileName(lines[0].trim().slice(1, -1));
                 lines.shift();
             }
 
+            lines.forEach(l => {
+                const m = l.trim().match(/^---\s*\[Page\s+(\d+)\]\s*---$/i);
+                if (m) pageNumbers.push(m[1]);
+            });
+
             if (lines.length && /^---\s*\[Page\s+\d+\]\s*---$/i.test(lines[0].trim())) {
-                pageLabel = lines[0].trim().replace(/^-+\s*\[|\]\s*-+$/g, "");
                 lines.shift();
             }
 
             let titleHtml = "";
             const isValidHeading = (txt) =>
-                txt.length >= 8 &&
+                txt.length >= 6 &&
                 txt.length <= 95 &&
-                !txt.startsWith("#include") &&
+                !isCodeLine(txt) &&
                 !txt.includes(";") &&
                 !/^[a-z]/.test(txt);
 
@@ -591,59 +627,88 @@
                 lines.shift();
             }
 
-            const remainingText = lines.join("\n");
-            const codeIndicators = ["#include", "int main", "void ", "struct ", "def ", "class ", "return ", "printf(", "malloc("];
-            const looksLikeCode = codeIndicators.filter(k => remainingText.includes(k)).length >= 2;
-
             let bodyHtml = "";
-            if (looksLikeCode) {
-                bodyHtml = `<pre class="code-snippet">${escapeHtml(remainingText)}</pre>`;
-            } else {
-                let inList = false;
-                let mathBuffer = [];
+            let inList = false;
+            let codeBuffer = [];
 
-                const flushMath = () => {
-                    if (mathBuffer.length) {
-                        bodyHtml += `<div style="background:#f8fafc; border-left:3px solid #cbd5e1; padding:6px 12px; margin:8px 0; border-radius:6px; font-weight:600; color:#0f172a;">${escapeHtml(mathBuffer.join(" "))}</div>`;
-                        mathBuffer = [];
-                    }
-                };
+            const flushCode = () => {
+                if (codeBuffer.length) {
+                    bodyHtml += `<pre class="code-snippet">${escapeHtml(codeBuffer.join("\n"))}</pre>`;
+                    codeBuffer = [];
+                }
+            };
 
-                lines.forEach(line => {
-                    const trimmed = line.trim();
+            lines.forEach(line => {
+                const trimmed = line.trim();
 
-                    if (trimmed.length <= 14 && !trimmed.startsWith("---")) {
-                        if (inList) { bodyHtml += "</ul>"; inList = false; }
-                        mathBuffer.push(trimmed);
-                        return;
-                    }
-                    flushMath();
+                if (isCodeLine(trimmed)) {
+                    if (inList) { bodyHtml += "</ul>"; inList = false; }
+                    codeBuffer.push(line);
+                    return;
+                }
+                flushCode();
 
-                    if (/^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed)) {
-                        if (inList) { bodyHtml += "</ul>"; inList = false; }
-                        const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
-                        bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
-                    } else if (/^(\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-]{3,55}:)\s*/.test(trimmed)) {
-                        if (inList) { bodyHtml += "</ul>"; inList = false; }
-                        bodyHtml += `<p style="font-weight:700; color:#0f172a; margin-top:12px; margin-bottom:4px;">${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
-                    } else if (/^([•\-\*]|\d+[\.\)])\s+/.test(trimmed)) {
-                        if (!inList) { bodyHtml += "<ul>"; inList = true; }
-                        const item = trimmed.replace(/^([•\-\*]|\d+[\.\)])\s+/, "");
-                        bodyHtml += `<li>${highlightQueryTerms(escapeHtml(item), query)}</li>`;
-                    } else {
-                        if (inList) { bodyHtml += "</ul>"; inList = false; }
-                        bodyHtml += `<p>${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
-                    }
-                });
-                flushMath();
-                if (inList) bodyHtml += "</ul>";
-            }
+                if (/^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed)) {
+                    if (inList) { bodyHtml += "</ul>"; inList = false; }
+                    const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
+                    bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
+                } else if (/^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-]{3,55}:|Step\s+\d+:|Case\s+[Ss]tudy\s+\d+:|Simple C Program|C Program)\s*/.test(trimmed)) {
+                    if (inList) { bodyHtml += "</ul>"; inList = false; }
+                    bodyHtml += `<p class="sub-heading">${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
+                } else if (/^([•\-\*▪➢○❖●]|\d+[\.\)])\s+/.test(trimmed)) {
+                    if (!inList) { bodyHtml += "<ul>"; inList = true; }
+                    const item = trimmed.replace(/^([•\-\*▪➢○❖●]|\d+[\.\)])\s+/, "");
+                    bodyHtml += `<li>${highlightQueryTerms(escapeHtml(item), query)}</li>`;
+                } else {
+                    if (inList) { bodyHtml += "</ul>"; inList = false; }
+                    bodyHtml += `<p>${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
+                }
+            });
+
+            flushCode();
+            if (inList) bodyHtml += "</ul>";
+
+            let pageText = "";
+            if (pageNumbers.length === 1) pageText = ` • Page ${pageNumbers[0]}`;
+            else if (pageNumbers.length > 1) pageText = ` • Pages ${pageNumbers[0]}–${pageNumbers[pageNumbers.length - 1]}`;
 
             const sourcePill = sourceName
-                ? `<span class="source-pill">📄 ${escapeHtml(sourceName)}${pageLabel ? " • " + escapeHtml(pageLabel) : ""}</span>`
+                ? `<span class="source-pill">📄 ${escapeHtml(sourceName)}${pageText}</span>`
                 : "";
 
             return { sourcePill, titleHtml, bodyHtml };
+        }
+
+        function buildCardHtml(m, idx, q) {
+            const safeId = `match_${Date.now()}_${idx}`;
+            const isTop = idx === 0;
+            const badgeLabel = isTop ? "Top Answer" : `Related Section #${idx + 1}`;
+            const parsed = parseAndStructureMatch(m.text, q);
+
+            return `
+                <div class="result-card ${isTop ? 'top-hit' : ''}">
+                    <div class="result-meta">
+                        <div class="badge-group">
+                            <span class="rank-badge">${badgeLabel}</span>
+                            ${parsed.sourcePill}
+                            <span class="score-badge">${m.score}% Relevance</span>
+                        </div>
+                        <button class="copy-btn" onclick="copyText(this, document.getElementById('${safeId}').innerText)">Copy Text</button>
+                    </div>
+                    <div id="${safeId}">
+                        ${parsed.titleHtml}
+                        <div class="result-content">${parsed.bodyHtml}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function toggleMore(btn, containerId, count) {
+            const box = document.getElementById(containerId);
+            const isOpen = box.classList.toggle("open");
+            btn.innerText = isOpen
+                ? "Hide extra sections"
+                : `Show ${count} more related section${count > 1 ? "s" : ""}`;
         }
 
         async function runSearch() {
@@ -673,38 +738,37 @@
                 return;
             }
 
-            let cardsHtml = "";
-            data.matches.forEach((m, idx) => {
-                const safeId = `match_${Date.now()}_${idx}`;
-                const isTop = idx === 0;
-                const badgeLabel = isTop ? "Best Match" : `Result #${m.rank}`;
-                const parsed = parseAndStructureMatch(m.text, q);
+            const matches = data.matches || [];
+            if (!matches.length) return;
 
-                cardsHtml += `
-                    <div class="result-card ${isTop ? 'top-hit' : ''}">
-                        <div class="result-meta">
-                            <div class="badge-group">
-                                <span class="rank-badge">${badgeLabel}</span>
-                                <span class="score-badge">${m.score}% Match</span>
-                                ${parsed.sourcePill}
-                            </div>
-                            <button class="copy-btn" onclick="copyText(this, document.getElementById('${safeId}').innerText)">Copy Text</button>
-                        </div>
-                        <div id="${safeId}">
-                            ${parsed.titleHtml}
-                            <div class="result-content">${parsed.bodyHtml}</div>
-                        </div>
+            // Primary clean answer card shown upfront
+            const primaryCard = buildCardHtml(matches[0], 0, q);
+
+            // Secondary results neatly collapsed unless user wants more
+            let extraSection = "";
+            if (matches.length > 1) {
+                const extraId = `extra_${Date.now()}`;
+                const extraCount = matches.length - 1;
+                const extraCards = matches.slice(1).map((m, i) => buildCardHtml(m, i + 1, q)).join("");
+
+                extraSection = `
+                    <button class="more-toggle-btn" onclick="toggleMore(this, '${extraId}', ${extraCount})">
+                        Show ${extraCount} more related section${extraCount > 1 ? "s" : ""}
+                    </button>
+                    <div class="extra-matches" id="${extraId}">
+                        ${extraCards}
                     </div>
                 `;
-            });
+            }
 
             const groupHtml = `
                 <div class="query-group">
                     <div class="query-heading">
-                        <span class="query-text">Results for "${escapeHtml(q)}"</span>
+                        <span class="query-text">Answer for "${escapeHtml(q)}"</span>
                         <span class="telemetry-pill">C++ K-D Tree • ${data.indexed} vectors • ${data.search_us} µs</span>
                     </div>
-                    ${cardsHtml}
+                    ${primaryCard}
+                    ${extraSection}
                 </div>
             `;
 
@@ -774,6 +838,7 @@
     </script>
 </body>
 </html>
+
 
 
 
