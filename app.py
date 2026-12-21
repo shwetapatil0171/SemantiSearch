@@ -1,28 +1,34 @@
+import gc
 import io
 import os
 import re
 import json
 import shutil
+import tempfile
 import threading
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 import fitz  # PyMuPDF
 import pytesseract
 from PIL import Image
-from flask import Flask, render_template, request, jsonify, send_from_directory
+from flask import Flask, render_template, request, jsonify
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import normalize
 
 app = Flask(__name__)
-CPP_BINARY = ".\\semantisearch.exe" if os.name == "nt" else "./semantisearch"
+CPP_BINARY = os.path.abspath(".\\semantisearch.exe" if os.name == "nt" else "./semantisearch")
 
-DATA_DIR = "/data" if os.path.isdir("/data") and os.access("/data", os.W_OK) else "storage"
-PDF_DIR = os.path.join(DATA_DIR, "pdfs")
-os.makedirs(PDF_DIR, exist_ok=True)
+if os.path.isdir("/data") and os.access("/data", os.W_OK):
+    DATA_DIR = "/data"
+else:
+    DATA_DIR = os.path.join(tempfile.gettempdir(), "semantisearch_data")
+
+os.makedirs(DATA_DIR, exist_ok=True)
 
 NOTES_FILE = os.path.join(DATA_DIR, "notes.txt")
-VECTORS_FILE = "vectors.txt"
+VECTORS_FILE = os.path.join(DATA_DIR, "vectors.txt")
+QUERY_FILE = os.path.join(DATA_DIR, "query.txt")
 
 if not os.path.exists(NOTES_FILE) and os.path.exists("notes.txt"):
     shutil.copyfile("notes.txt", NOTES_FILE)
@@ -32,7 +38,6 @@ svd = None
 index_lock = threading.Lock()
 ocr_progress = {"active": False, "done": 0, "total": 0}
 
-
 def normalize_words(text):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
     text = text.replace("liked list", "linked list").replace("progarm", "program").replace("elment", "element")
@@ -41,7 +46,6 @@ def normalize_words(text):
     if any(tok in text for tok in ("#include", "int main", "void ", "struct ", "malloc(")):
         text += " code program implementation c program"
     return re.sub(r'(ing|ed|es|e|s)\b', '', text)
-
 
 def rebuild_vectors():
     global vectorizer, svd
@@ -68,7 +72,7 @@ def rebuild_vectors():
 
         vectorizer = TfidfVectorizer(
             stop_words="english",
-            max_features=3000,
+            max_features=2500,
             ngram_range=(1, 2),
             sublinear_tf=True
         )
@@ -87,8 +91,11 @@ def rebuild_vectors():
                 safe_label = note.replace(" ", "~SP~")
                 vec_str = " ".join(f"{val:.6f}" for val in vec)
                 f.write(f"{safe_label} {vec_str}\n")
-        return len(notes)
 
+        count = len(notes)
+
+    gc.collect()
+    return count
 
 def get_indexed_sources():
     if not os.path.exists(NOTES_FILE):
@@ -107,53 +114,56 @@ def get_indexed_sources():
                     continue
                 sources[tag] = sources.get(tag, 0) + 1
 
-    saved_pdfs = set(os.listdir(PDF_DIR)) if os.path.exists(PDF_DIR) else set()
-    return [
-        {"name": k, "chunks": v, "has_pdf": k in saved_pdfs}
-        for k, v in sources.items()
-    ]
-
+    return [{"name": k, "chunks": v, "has_pdf": False} for k, v in sources.items()]
 
 def extract_page_structured(page):
-    """Extracts prose and detected tables cleanly so table cells stay aligned in rows."""
+    plain_text = page.get_text().strip()
+    if len(plain_text) < 40:
+        return plain_text
+
     try:
+        if len(page.get_drawings()) < 10:
+            return plain_text
+
         tables = page.find_tables()
-    except Exception:
-        tables = None
+        if not tables or not tables.tables:
+            return plain_text
 
-    if not tables or not tables.tables:
-        return page.get_text().strip()
-
-    table_blocks = []
-    for tab in tables.tables:
-        rows = tab.extract()
-        formatted_rows = []
-        for r in rows:
-            cells = [re.sub(r'\s+', ' ', (c or '')).strip() for c in r]
-            if any(cells):
-                formatted_rows.append("| " + " | ".join(cells) + " |")
-        if formatted_rows:
-            table_blocks.append((tab.bbox[1], "\n".join(formatted_rows)))
-
-    text_blocks = []
-    for blk in page.get_text("blocks"):
-        if blk[6] != 0:
-            continue
-        bx0, by0, bx1, by1, btext = blk[0], blk[1], blk[2], blk[3], blk[4].strip()
-        if not btext:
-            continue
-        in_table = False
+        table_blocks = []
         for tab in tables.tables:
-            tx0, ty0, tx1, ty1 = tab.bbox
-            if bx0 >= tx0 - 4 and by0 >= ty0 - 4 and bx1 <= tx1 + 4 and by1 <= ty1 + 4:
-                in_table = True
-                break
-        if not in_table:
-            text_blocks.append((by0, btext))
+            rows = tab.extract()
+            formatted_rows = []
+            for r in rows:
+                cells = [re.sub(r'\s+', ' ', (c or '')).strip() for c in r]
+                if any(cells):
+                    formatted_rows.append("| " + " | ".join(cells) + " |")
+            if formatted_rows:
+                table_blocks.append((tab.bbox[1], "\n".join(formatted_rows)))
 
-    combined = sorted(text_blocks + table_blocks, key=lambda item: item[0])
-    return "\n".join(item[1] for item in combined).strip()
+        if not table_blocks:
+            return plain_text
 
+        text_blocks = []
+        for blk in page.get_text("blocks"):
+            if blk[6] != 0:
+                continue
+            bx0, by0, bx1, by1, btext = blk[0], blk[1], blk[2], blk[3], blk[4].strip()
+            if not btext:
+                continue
+            in_table = False
+            for tab in tables.tables:
+                tx0, ty0, tx1, ty1 = tab.bbox
+                if bx0 >= tx0 - 4 and by0 >= ty0 - 4 and bx1 <= tx1 + 4 and by1 <= ty1 + 4:
+                    in_table = True
+                    break
+            if not in_table:
+                text_blocks.append((by0, btext))
+
+        combined = sorted(text_blocks + table_blocks, key=lambda item: item[0])
+        result = "\n".join(item[1] for item in combined).strip()
+        return result if result else plain_text
+    except Exception:
+        return plain_text
 
 def clean_pdf_lines(raw_lines):
     noise_patterns = [
@@ -210,7 +220,6 @@ def clean_pdf_lines(raw_lines):
 
     return merged
 
-
 def make_chunks_from_pages(clean_filename, page_texts_dict):
     all_lines = []
     for page_num in sorted(page_texts_dict.keys()):
@@ -251,38 +260,28 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
         chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
     return chunks
 
-
 def ocr_single_image(page_data):
     global ocr_progress
     page_num, png_bytes = page_data
     img = Image.open(io.BytesIO(png_bytes))
     text = pytesseract.image_to_string(img, config="--oem 1 --psm 6")
+    img.close()
     ocr_progress["done"] += 1
     return page_num, text
 
-
 rebuild_vectors()
-
 
 @app.route("/")
 def home():
     return render_template("index.html")
 
-
 @app.route("/sources", methods=["GET"])
 def sources():
     return jsonify({"sources": get_indexed_sources()})
 
-
 @app.route("/upload_progress", methods=["GET"])
 def upload_progress():
     return jsonify(ocr_progress)
-
-
-@app.route("/saved_pdfs/<path:filename>", methods=["GET"])
-def download_pdf(filename):
-    return send_from_directory(PDF_DIR, filename)
-
 
 @app.route("/delete_source", methods=["POST"])
 def delete_source():
@@ -298,16 +297,8 @@ def delete_source():
             with open(NOTES_FILE, "w", encoding="utf-8") as f:
                 f.write("\n".join(kept))
 
-        pdf_path = os.path.join(PDF_DIR, source_name)
-        if os.path.exists(pdf_path):
-            try:
-                os.remove(pdf_path)
-            except OSError:
-                pass
-
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
-
 
 @app.route("/search", methods=["POST"])
 def search():
@@ -323,10 +314,10 @@ def search():
         else:
             q_vec = normalize(q_tfidf.toarray())[0]
 
-        with open("query.txt", "w", encoding="utf-8") as f:
+        with open(QUERY_FILE, "w", encoding="utf-8") as f:
             f.write(" ".join(f"{val:.6f}" for val in q_vec))
 
-        result = subprocess.run([CPP_BINARY], capture_output=True, text=True)
+        result = subprocess.run([CPP_BINARY], cwd=DATA_DIR, capture_output=True, text=True)
 
     try:
         parsed = json.loads(result.stdout.strip())
@@ -367,7 +358,6 @@ def search():
     except Exception:
         return jsonify({"error": "Engine parse error", "raw": result.stdout})
 
-
 @app.route("/add_note", methods=["POST"])
 def add_note():
     new_note = request.json.get("note", "").strip()
@@ -379,7 +369,6 @@ def add_note():
         count = rebuild_vectors()
         return jsonify({"status": "added", "total": count, "sources": get_indexed_sources()})
     return jsonify({"error": "Empty note"})
-
 
 @app.route("/load_sample", methods=["POST"])
 def load_sample():
@@ -394,7 +383,6 @@ def load_sample():
                 f.write("\n" + s)
     count = rebuild_vectors()
     return jsonify({"total": count, "sources": get_indexed_sources()})
-
 
 @app.route("/upload_pdf", methods=["POST"])
 def upload_pdf():
@@ -412,12 +400,10 @@ def upload_pdf():
         if not pdf_bytes:
             return jsonify({"error": "Uploaded PDF file is empty"}), 400
 
-        saved_pdf_path = os.path.join(PDF_DIR, clean_filename)
-        with open(saved_pdf_path, "wb") as pdf_out:
-            pdf_out.write(pdf_bytes)
-
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        total_pages = len(doc)
 
+        ocr_progress = {"active": True, "done": 0, "total": total_pages}
         final_page_texts = {}
         scanned_page_nums = []
         text_pages_count = 0
@@ -429,14 +415,18 @@ def upload_pdf():
                 final_page_texts[page_num] = text
             else:
                 scanned_page_nums.append(page_num)
+            ocr_progress["done"] = page_num
 
-        is_scanned_pdf = (text_pages_count / max(len(doc), 1)) < 0.20
+        is_scanned_pdf = (text_pages_count / max(total_pages, 1)) < 0.20
 
         if is_scanned_pdf and scanned_page_nums:
             ocr_progress = {"active": True, "done": 0, "total": len(scanned_page_nums)}
-            try:
+            # Process OCR in small batches of 6 pages to keep RAM well under 512MB
+            batch_size = 6
+            for i in range(0, len(scanned_page_nums), batch_size):
+                batch_nums = scanned_page_nums[i:i + batch_size]
                 img_tasks = []
-                for pnum in scanned_page_nums:
+                for pnum in batch_nums:
                     pix = doc[pnum - 1].get_pixmap(dpi=110, colorspace=fitz.csGRAY)
                     img_tasks.append((pnum, pix.tobytes("png")))
 
@@ -444,8 +434,12 @@ def upload_pdf():
                     for pnum, ocr_text in executor.map(ocr_single_image, img_tasks):
                         if ocr_text.strip():
                             final_page_texts[pnum] = ocr_text
-            finally:
-                ocr_progress["active"] = False
+                gc.collect()
+
+        doc.close()
+        del pdf_bytes
+        gc.collect()
+        ocr_progress["active"] = False
 
         chunks = make_chunks_from_pages(clean_filename, final_page_texts)
         if not chunks:
@@ -469,23 +463,17 @@ def upload_pdf():
         })
     except Exception as e:
         ocr_progress["active"] = False
+        gc.collect()
         return jsonify({"error": f"PDF processing failed: {str(e)}"}), 500
-
 
 @app.route("/clear", methods=["POST"])
 def clear_notes():
     with index_lock:
         with open(NOTES_FILE, "w", encoding="utf-8") as f:
             f.write("[System_Guide]~NL~Vault cleared! Upload a PDF or load Sample DSA Notes to begin.")
-        if os.path.exists(PDF_DIR):
-            for fname in os.listdir(PDF_DIR):
-                try:
-                    os.remove(os.path.join(PDF_DIR, fname))
-                except OSError:
-                    pass
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
 
-
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
+
