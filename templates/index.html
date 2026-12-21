@@ -3,235 +3,525 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SemantiSearch | C++ Spatial Vector Studio</title>
+    <title>SemantiSearch</title>
     <style>
         :root {
-            --bg-canvas: #09090b;
-            --panel-bg: #121216;
-            --panel-border: #27272a;
-            --text-main: #fafafa;
-            --text-dim: #a1a1aa;
-            --violet: #7c3aed;
-            --violet-hover: #6d28d9;
-            --mint: #10b981;
-            --mint-bg: rgba(16, 185, 129, 0.08);
-            --mint-border: rgba(16, 185, 129, 0.3);
+            --bg-page: #f4f6f9;
+            --card-bg: #ffffff;
+            --border-color: #e2e8f0;
+            --text-primary: #0f172a;
+            --text-body: #334155;
+            --text-secondary: #64748b;
+            --accent: #4f46e5;
+            --accent-hover: #4338ca;
+            --accent-soft: #eef2ff;
+            --success: #059669;
+            --success-soft: #ecfdf5;
         }
 
         * { box-sizing: border-box; }
 
         body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            background: radial-gradient(circle at top right, #1e1b4b 0%, var(--bg-canvas) 45%);
-            color: var(--text-main);
+            font-family: 'Calibri', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-page);
+            color: var(--text-primary);
             margin: 0;
-            padding: 24px;
-            min-height: 100vh;
+            padding: 0;
+            line-height: 1.6;
         }
 
-        .navbar {
-            max-width: 1160px;
-            margin: 0 auto 22px auto;
+        /* Minimal Header */
+        .topbar {
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border-color);
+            padding: 14px 28px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 14px 22px;
-            background: rgba(18, 18, 22, 0.85);
-            backdrop-filter: blur(10px);
-            border: 1px solid var(--panel-border);
-            border-radius: 14px;
-            flex-wrap: wrap;
-            gap: 12px;
         }
 
-        .brand { display: flex; align-items: center; gap: 12px; }
-
-        .logo-box {
-            width: 36px; height: 36px; border-radius: 10px;
-            background: linear-gradient(135deg, #8b5cf6, #10b981);
-            display: flex; align-items: center; justify-content: center;
-            font-weight: 800; font-size: 1.1rem; color: white;
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 11px;
         }
 
-        .brand h1 { margin: 0; font-size: 1.3rem; letter-spacing: -0.02em; }
-        .brand span { display: block; font-size: 0.78rem; color: var(--text-dim); }
-
-        .pill-group { display: flex; gap: 8px; flex-wrap: wrap; }
-        .pill {
-            font-size: 0.75rem; padding: 5px 12px; border-radius: 999px;
-            background: #18181b; border: 1px solid var(--panel-border);
-            color: var(--text-dim); font-weight: 600;
+        .logo {
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            background: var(--accent);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1.15rem;
         }
-        .pill.active { color: #34d399; border-color: var(--mint-border); background: var(--mint-bg); }
 
-        .workspace {
-            max-width: 1160px;
-            margin: 0 auto;
+        .brand h1 {
+            margin: 0;
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .brand p {
+            margin: 0;
+            font-size: 0.86rem;
+            color: var(--text-secondary);
+        }
+
+        .tech-toggle {
+            background: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.84rem;
+            font-family: inherit;
+            cursor: pointer;
+            width: auto;
+        }
+        .tech-toggle:hover {
+            background: var(--bg-page);
+            color: var(--text-primary);
+        }
+
+        /* Main Layout */
+        .container {
+            max-width: 1120px;
+            margin: 24px auto;
+            padding: 0 20px;
             display: grid;
-            grid-template-columns: 360px 1fr;
-            gap: 22px;
+            grid-template-columns: 1fr 315px;
+            gap: 24px;
             align-items: start;
         }
 
-        @media (max-width: 880px) { .workspace { grid-template-columns: 1fr; } }
-
-        .panel {
-            background: var(--panel-bg);
-            border: 1px solid var(--panel-border);
-            border-radius: 16px;
-            padding: 20px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        @media (max-width: 860px) {
+            .container { grid-template-columns: 1fr; }
         }
 
-        .panel-title {
-            font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.08em;
-            color: var(--text-dim); margin: 0 0 14px 0; font-weight: 700;
+        /* Top Search Box */
+        .search-hero {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 16px 18px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+            margin-bottom: 20px;
         }
 
-        label { display: block; font-size: 0.84rem; color: #d4d4d8; margin-bottom: 6px; font-weight: 500; }
-
-        textarea, input[type="text"] {
-            width: 100%; padding: 11px 14px; border-radius: 10px;
-            border: 1px solid #3f3f46; background: #18181b; color: var(--text-main);
-            font-size: 0.93rem; font-family: inherit;
-        }
-        textarea:focus, input[type="text"]:focus { outline: none; border-color: #8b5cf6; }
-
-        .dropzone {
-            border: 1.5px dashed #3f3f46; border-radius: 12px;
-            padding: 12px; background: #18181b; margin-bottom: 10px;
-        }
-        input[type="file"] { width: 100%; color: var(--text-dim); font-size: 0.84rem; }
-
-        button {
-            width: 100%; padding: 10px 16px; border-radius: 10px; border: none;
-            font-weight: 600; font-size: 0.9rem; cursor: pointer;
-            transition: all 0.15s; color: white;
-        }
-        .btn-violet { background: var(--violet); }
-        .btn-violet:hover { background: var(--violet-hover); }
-        .btn-mint { background: #059669; }
-        .btn-mint:hover { background: #047857; }
-        .btn-ghost { background: #18181b; border: 1px solid #3f3f46; color: #d4d4d8; font-size: 0.82rem; padding: 8px; }
-        .btn-ghost:hover { border-color: #8b5cf6; color: white; }
-
-        #statusMsg { display: block; margin-top: 10px; font-size: 0.83rem; color: #34d399; min-height: 18px; }
-
-        .source-list { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; max-height: 140px; overflow-y: auto; }
-        .source-item {
-            display: flex; justify-content: space-between; align-items: center;
-            background: #18181b; border: 1px solid #27272a; padding: 7px 10px;
-            border-radius: 8px; font-size: 0.8rem; color: #e4e4e7;
-        }
-        .source-badge { color: #a78bfa; font-weight: 600; font-size: 0.75rem; }
-
-        .chat-panel { display: flex; flex-direction: column; height: 610px; }
-        #chat-box {
-            flex: 1; overflow-y: auto; display: flex; flex-direction: column;
-            gap: 16px; padding-right: 6px; margin-bottom: 14px;
+        .search-bar {
+            display: flex;
+            gap: 10px;
         }
 
-        .empty-state { margin: auto; text-align: center; color: var(--text-dim); max-width: 400px; }
-
-        .msg-user {
-            align-self: flex-end; background: linear-gradient(135deg, #7c3aed, #6d28d9);
-            color: white; padding: 11px 16px; border-radius: 14px 14px 2px 14px;
-            max-width: 75%; font-size: 0.94rem;
+        .search-bar input {
+            flex: 1;
+            padding: 12px 16px;
+            font-size: 1.06rem;
+            font-family: inherit;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            color: var(--text-primary);
+            background: #f8fafc;
+            transition: border-color 0.15s, background 0.15s;
         }
 
-        .telemetry-bar {
-            font-size: 0.78rem; color: #34d399; background: rgba(16, 185, 129, 0.08);
-            border: 1px solid rgba(16, 185, 129, 0.25); padding: 6px 12px;
-            border-radius: 8px; display: inline-block; margin-bottom: 8px; font-family: monospace;
+        .search-bar input:focus {
+            outline: none;
+            border-color: var(--accent);
+            background: #ffffff;
         }
 
-        .match-card {
-            background: #18181b; border: 1px solid #2e2e34; border-left: 3px solid #10b981;
-            border-radius: 10px; padding: 14px; margin-bottom: 10px;
+        .search-bar button {
+            width: auto;
+            padding: 0 26px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.02rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .search-bar button:hover { background: var(--accent-hover); }
+
+        /* Results Feed */
+        #results-area {
+            display: flex;
+            flex-direction: column;
+            gap: 22px;
         }
 
-        .match-header {
-            display: flex; justify-content: space-between; align-items: center;
-            margin-bottom: 8px; font-size: 0.8rem;
+        .empty-state {
+            background: var(--card-bg);
+            border: 1px dashed #cbd5e1;
+            border-radius: 14px;
+            padding: 44px 24px;
+            text-align: center;
+            color: var(--text-secondary);
         }
-        .match-rank { font-weight: 700; color: #34d399; }
+
+        .empty-state h3 {
+            margin: 0 0 6px 0;
+            font-size: 1.18rem;
+            color: var(--text-primary);
+        }
+
+        .query-group {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .query-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 0 4px;
+        }
+
+        .query-text {
+            font-size: 1.12rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .telemetry-pill {
+            font-size: 0.8rem;
+            color: var(--success);
+            background: var(--success-soft);
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-weight: 600;
+            display: none;
+        }
+        body.show-tech .telemetry-pill { display: inline-block; }
+
+        /* Structured Result Card */
+        .result-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 18px 22px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+        }
+
+        .result-card.top-hit {
+            border-left: 4px solid var(--accent);
+        }
+
+        .result-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .badge-group {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .rank-badge {
+            font-size: 0.82rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 6px;
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+
+        .score-badge {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--success);
+            background: var(--success-soft);
+            padding: 3px 10px;
+            border-radius: 6px;
+        }
+
+        .source-pill {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            background: #f1f5f9;
+            padding: 3px 10px;
+            border-radius: 6px;
+        }
 
         .copy-btn {
-            width: auto; padding: 4px 10px; font-size: 0.75rem; border-radius: 6px;
-            background: #27272a; color: #e4e4e7; border: 1px solid #3f3f46;
+            background: #f8fafc;
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-family: inherit;
+            cursor: pointer;
+            width: auto;
         }
-        .copy-btn:hover { background: #7c3aed; border-color: #7c3aed; color: white; }
+        .copy-btn:hover {
+            background: var(--accent-soft);
+            color: var(--accent);
+            border-color: #c7d2fe;
+        }
 
-        .match-body {
-            white-space: pre-wrap; font-family: 'Consolas', 'Courier New', monospace;
-            font-size: 0.86rem; line-height: 1.5; color: #f4f4f5; margin: 0;
+        /* Structured Typography inside Card */
+        .result-title {
+            margin: 0 0 10px 0;
+            font-size: 1.18rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            line-height: 1.35;
+        }
+
+        .result-content {
+            font-family: 'Calibri', 'Segoe UI', sans-serif;
+            font-size: 1.05rem;
+            line-height: 1.68;
+            color: var(--text-body);
+        }
+
+        .result-content p {
+            margin: 0 0 10px 0;
+        }
+        .result-content p:last-child {
+            margin-bottom: 0;
+        }
+
+        .result-content ul {
+            margin: 6px 0 12px 0;
+            padding-left: 22px;
+        }
+        .result-content li {
+            margin-bottom: 6px;
+        }
+
+        .page-divider {
+            display: inline-block;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-secondary);
+            background: #f1f5f9;
+            padding: 2px 8px;
+            border-radius: 5px;
+            margin: 10px 0 6px 0;
+        }
+
+        .code-snippet {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-left: 3px solid #94a3b8;
+            border-radius: 8px;
+            padding: 12px 15px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.92rem;
+            line-height: 1.5;
+            color: #0f172a;
             overflow-x: auto;
+            white-space: pre-wrap;
+            margin: 10px 0 0 0;
         }
 
-        .search-bar { display: flex; gap: 10px; }
-        .search-bar button { width: auto; padding: 12px 24px; }
+        /* Right Sidebar */
+        .sidebar-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 18px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        }
+
+        .sidebar-title {
+            margin: 0 0 14px 0;
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .field-label {
+            display: block;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            font-family: inherit;
+            font-size: 0.96rem;
+            resize: vertical;
+        }
+        textarea:focus { outline: none; border-color: var(--accent); }
+
+        .file-box {
+            border: 1.5px dashed #cbd5e1;
+            border-radius: 8px;
+            padding: 10px;
+            background: #f8fafc;
+            margin-bottom: 8px;
+        }
+        input[type="file"] { width: 100%; font-size: 0.86rem; font-family: inherit; }
+
+        .btn {
+            width: 100%;
+            padding: 9px 14px;
+            border-radius: 8px;
+            border: none;
+            font-family: inherit;
+            font-size: 0.94rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-primary:hover { background: var(--accent-hover); }
+
+        .btn-success { background: var(--success); color: white; margin-top: 8px; }
+        .btn-success:hover { background: #047857; }
+
+        .btn-outline {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            color: var(--text-primary);
+            font-size: 0.86rem;
+            padding: 7px 10px;
+        }
+        .btn-outline:hover { background: #f1f5f9; }
+
+        .divider {
+            border: 0;
+            border-top: 1px solid var(--border-color);
+            margin: 16px 0;
+        }
+
+        #statusMsg {
+            display: block;
+            margin-top: 8px;
+            font-size: 0.86rem;
+            color: var(--success);
+            font-weight: 600;
+            min-height: 18px;
+        }
+
+        .source-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 160px;
+            overflow-y: auto;
+            margin-top: 6px;
+        }
+
+        .source-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f8fafc;
+            border: 1px solid var(--border-color);
+            padding: 7px 10px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+        }
+
+        .source-count {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--accent);
+            background: var(--accent-soft);
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
     </style>
 </head>
 <body>
-    <div class="navbar">
+
+    <header class="topbar">
         <div class="brand">
-            <div class="logo-box">S</div>
+            <div class="logo">S</div>
             <div>
-                <h1>SemantiSearch Studio</h1>
-                <span>Custom C++ K-D Tree • OCR + Semantic Vector Retrieval</span>
+                <h1>SemantiSearch</h1>
+                <p>Search your notes and PDFs by meaning</p>
             </div>
         </div>
-        <div class="pill-group">
-            <span class="pill active">● C++17 K-D Tree Active</span>
-            <span class="pill">PDF + Handwritten OCR</span>
-        </div>
-    </div>
+        <button class="tech-toggle" onclick="document.body.classList.toggle('show-tech')">
+            ⚙️ Engine Stats
+        </button>
+    </header>
 
-    <div class="workspace">
-        <div class="panel">
-            <h2 class="panel-title">Knowledge Vault</h2>
-
-            <label>Quick Note or Code Snippet</label>
-            <textarea id="noteInput" rows="2" placeholder="Paste a formula, definition, or C snippet..."></textarea>
-            <button class="btn-mint" style="margin-top: 8px;" onclick="addNote()">+ Add to C++ Index</button>
-
-            <hr style="border: 0; border-top: 1px solid #27272a; margin: 16px 0;">
-
-            <label>Import PDF (Typed or Handwritten)</label>
-            <div class="dropzone">
-                <input type="file" id="pdfInput" accept=".pdf">
-            </div>
-            <button class="btn-violet" onclick="uploadPDF()">📄 Extract & Index PDF</button>
-
-            <small id="statusMsg"></small>
-
-            <hr style="border: 0; border-top: 1px solid #27272a; margin: 14px 0;">
-            <label>Indexed Sources in K-D Tree</label>
-            <div class="source-list" id="sourceList"></div>
-
-            <div style="display: flex; gap: 8px; margin-top: 14px;">
-                <button class="btn-ghost" onclick="loadSample()">⚡ Load Sample DSA</button>
-                <button class="btn-ghost" onclick="clearVault()">🗑️ Clear Vault</button>
-            </div>
-        </div>
-
-        <div class="panel chat-panel">
-            <h2 class="panel-title">Semantic Retrieval Stream</h2>
-            <div id="chat-box">
-                <div class="empty-state" id="emptyHint">
-                    <p style="font-size: 1.05rem; color: #e4e4e7; margin-bottom: 6px;">Ask anything from your notes or PDFs</p>
-                    <small>Tip: Click <b>"Load Sample DSA"</b> on the left to test instant code & concept retrieval right away!</small>
+    <main class="container">
+        <!-- Left / Main Column: Search Bar at Top + Clean Results -->
+        <section>
+            <div class="search-hero">
+                <div class="search-bar">
+                    <input type="text" id="queryInput" placeholder="Ask a question or search your documents..." onkeypress="if(event.key==='Enter') runSearch()">
+                    <button onclick="runSearch()">Search</button>
                 </div>
             </div>
 
-            <div class="search-bar">
-                <input type="text" id="queryInput" placeholder="Search by meaning (e.g., complete code for creating linked list)..." onkeypress="if(event.key==='Enter') runSearch()">
-                <button class="btn-violet" onclick="runSearch()">Search</button>
+            <div id="results-area">
+                <div class="empty-state" id="emptyHint">
+                    <h3>Ready to search your knowledge</h3>
+                    <p style="margin: 0;">Type a question above, or upload a PDF / click <b>Load Sample Notes</b> on the right to try it out.</p>
+                </div>
             </div>
-        </div>
-    </div>
+        </section>
+
+        <!-- Right Column: Add Notes & PDFs -->
+        <aside class="sidebar-card">
+            <h2 class="sidebar-title">Add Documents & Notes</h2>
+
+            <label class="field-label">Upload PDF</label>
+            <div class="file-box">
+                <input type="file" id="pdfInput" accept=".pdf">
+            </div>
+            <button class="btn btn-primary" onclick="uploadPDF()">Upload & Index PDF</button>
+
+            <hr class="divider">
+
+            <label class="field-label">Quick Note</label>
+            <textarea id="noteInput" rows="3" placeholder="Paste text, notes, or definitions here..."></textarea>
+            <button class="btn btn-success" onclick="addNote()">+ Save Note</button>
+
+            <small id="statusMsg"></small>
+
+            <hr class="divider">
+
+            <label class="field-label">Saved Files (<span id="fileCount">0</span>)</label>
+            <div class="source-list" id="sourceList"></div>
+
+            <div style="display: flex; gap: 8px; margin-top: 14px;">
+                <button class="btn btn-outline" onclick="loadSample()">Load Sample Notes</button>
+                <button class="btn btn-outline" onclick="clearVault()">Clear All</button>
+            </div>
+        </aside>
+    </main>
 
     <script>
+        function cleanFileName(name) {
+            return name.replace(/_/g, " ");
+        }
+
         async function refreshSources() {
             const res = await fetch("/sources");
             const data = await res.json();
@@ -240,14 +530,15 @@
 
         function renderSources(sources) {
             const list = document.getElementById("sourceList");
+            document.getElementById("fileCount").innerText = sources.length;
             if (!sources.length) {
-                list.innerHTML = `<small style="color:#71717a;">No files indexed yet.</small>`;
+                list.innerHTML = `<span style="color:#94a3b8; font-size:0.88rem;">No documents added yet.</span>`;
                 return;
             }
             list.innerHTML = sources.map(s => `
                 <div class="source-item">
-                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:210px;">${s.name}</span>
-                    <span class="source-badge">${s.chunks} chunks</span>
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:185px;" title="${cleanFileName(s.name)}">${cleanFileName(s.name)}</span>
+                    <span class="source-count">${s.chunks} parts</span>
                 </div>
             `).join("");
         }
@@ -255,8 +546,76 @@
         function copyText(btn, text) {
             navigator.clipboard.writeText(text);
             const orig = btn.innerText;
-            btn.innerText = "✓ Copied!";
+            btn.innerText = "✓ Copied";
             setTimeout(() => btn.innerText = orig, 1500);
+        }
+
+        function escapeHtml(str) {
+            return str
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;");
+        }
+
+        // Extracts [Source_Tag], --- [Page X] ---, Title line, and formats body cleanly
+        function parseAndStructureMatch(rawText) {
+            let lines = rawText.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== "");
+            let sourceName = "";
+            let pageLabel = "";
+
+            // 1. Extract [Filename.pdf] tag added by app.py
+            if (lines.length && /^\[.+\]$/.test(lines[0].trim())) {
+                sourceName = cleanFileName(lines[0].trim().slice(1, -1));
+                lines.shift();
+            }
+
+            // 2. Extract --- [Page X] --- marker if present at the top
+            if (lines.length && /^---\s*\[Page\s+\d+\]\s*---$/i.test(lines[0].trim())) {
+                pageLabel = lines[0].trim().replace(/^-+\s*\[|\]\s*-+$/g, "");
+                lines.shift();
+            }
+
+            // 3. Extract a clean Title if the first remaining line looks like a heading
+            let titleHtml = "";
+            if (lines.length > 1 && lines[0].length <= 95 && !lines[0].startsWith("#include") && !lines[0].includes(";")) {
+                const headingText = lines[0].replace(/:$/, "");
+                titleHtml = `<h3 class="result-title">${escapeHtml(headingText)}</h3>`;
+                lines.shift();
+            }
+
+            // 4. Separate normal prose/bullets from code blocks
+            const remainingText = lines.join("\n");
+            const codeIndicators = ["#include", "int main", "void ", "struct ", "def ", "class ", "return ", "printf(", "malloc("];
+            const looksLikeCode = codeIndicators.filter(k => remainingText.includes(k)).length >= 2;
+
+            let bodyHtml = "";
+            if (looksLikeCode) {
+                bodyHtml = `<pre class="code-snippet">${escapeHtml(remainingText)}</pre>`;
+            } else {
+                let inList = false;
+                lines.forEach(line => {
+                    const trimmed = line.trim();
+                    if (/^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed)) {
+                        if (inList) { bodyHtml += "</ul>"; inList = false; }
+                        const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
+                        bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
+                    } else if (/^([•\-\*]|\d+[\.\)])\s+/.test(trimmed)) {
+                        if (!inList) { bodyHtml += "<ul>"; inList = true; }
+                        const item = trimmed.replace(/^([•\-\*]|\d+[\.\)])\s+/, "");
+                        bodyHtml += `<li>${escapeHtml(item)}</li>`;
+                    } else {
+                        if (inList) { bodyHtml += "</ul>"; inList = false; }
+                        bodyHtml += `<p>${escapeHtml(trimmed)}</p>`;
+                    }
+                });
+                if (inList) bodyHtml += "</ul>";
+            }
+
+            const sourcePill = sourceName
+                ? `<span class="source-pill">📄 ${escapeHtml(sourceName)}${pageLabel ? " • " + escapeHtml(pageLabel) : ""}</span>`
+                : "";
+
+            return { sourcePill, titleHtml, bodyHtml };
         }
 
         async function runSearch() {
@@ -267,8 +626,7 @@
             const hint = document.getElementById("emptyHint");
             if (hint) hint.remove();
 
-            const chat = document.getElementById("chat-box");
-            chat.innerHTML += `<div class="msg-user">${q}</div>`;
+            const resultsArea = document.getElementById("results-area");
             input.value = "";
 
             const res = await fetch("/search", {
@@ -279,26 +637,50 @@
             const data = await res.json();
 
             if (data.error) {
-                chat.innerHTML += `<div class="match-card">❌ ${data.error}</div>`;
+                resultsArea.insertAdjacentHTML("afterbegin", `
+                    <div class="result-card" style="border-left: 4px solid #ef4444;">
+                        <strong>Notice:</strong> ${escapeHtml(data.error)}
+                    </div>
+                `);
                 return;
             }
 
-            let html = `<div><div class="telemetry-bar">⚡ C++ K-D Engine | Nodes: ${data.indexed} | Dims: ${data.dims}D | Build: ${data.build_us} µs | Search: ${data.search_us} µs</div>`;
+            let cardsHtml = "";
             data.matches.forEach((m, idx) => {
                 const safeId = `match_${Date.now()}_${idx}`;
-                html += `
-                    <div class="match-card">
-                        <div class="match-header">
-                            <span class="match-rank">Match #${m.rank} • ${m.score}% Relevance</span>
-                            <button class="copy-btn" onclick="copyText(this, document.getElementById('${safeId}').innerText)">📋 Copy</button>
+                const isTop = idx === 0;
+                const badgeLabel = isTop ? "Best Match" : `Result #${m.rank}`;
+                const parsed = parseAndStructureMatch(m.text);
+
+                cardsHtml += `
+                    <div class="result-card ${isTop ? 'top-hit' : ''}">
+                        <div class="result-meta">
+                            <div class="badge-group">
+                                <span class="rank-badge">${badgeLabel}</span>
+                                <span class="score-badge">${m.score}% Match</span>
+                                ${parsed.sourcePill}
+                            </div>
+                            <button class="copy-btn" onclick="copyText(this, document.getElementById('${safeId}').innerText)">Copy Text</button>
                         </div>
-                        <pre class="match-body" id="${safeId}">${m.text.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>
+                        <div id="${safeId}">
+                            ${parsed.titleHtml}
+                            <div class="result-content">${parsed.bodyHtml}</div>
+                        </div>
                     </div>
                 `;
             });
-            html += `</div>`;
-            chat.innerHTML += html;
-            chat.scrollTop = chat.scrollHeight;
+
+            const groupHtml = `
+                <div class="query-group">
+                    <div class="query-heading">
+                        <span class="query-text">Results for "${escapeHtml(q)}"</span>
+                        <span class="telemetry-pill">C++ K-D Tree • ${data.indexed} vectors • ${data.search_us} µs</span>
+                    </div>
+                    ${cardsHtml}
+                </div>
+            `;
+
+            resultsArea.insertAdjacentHTML("afterbegin", groupHtml);
         }
 
         async function addNote() {
@@ -307,7 +689,7 @@
             if (!note) return;
 
             const status = document.getElementById("statusMsg");
-            status.innerText = "⏳ Indexing snippet...";
+            status.innerText = "Saving note...";
 
             const res = await fetch("/add_note", {
                 method: "POST",
@@ -315,7 +697,7 @@
                 body: JSON.stringify({note: note})
             });
             const data = await res.json();
-            status.innerText = `✓ Indexed! Total chunks: ${data.total}`;
+            status.innerText = `✓ Note saved (${data.total} total sections)`;
             renderSources(data.sources);
             input.value = "";
         }
@@ -325,7 +707,7 @@
             if (!fileInput.files.length) return;
 
             const status = document.getElementById("statusMsg");
-            status.innerText = "⏳ Extracting text / running OCR...";
+            status.innerText = "Reading PDF...";
 
             const formData = new FormData();
             formData.append("pdf_file", fileInput.files[0]);
@@ -334,9 +716,9 @@
             const data = await res.json();
 
             if (data.error) {
-                status.innerText = "❌ " + data.error;
+                status.innerText = "Error: " + data.error;
             } else {
-                status.innerText = `✓ Imported ${data.added_chunks} chunks! Total: ${data.total}`;
+                status.innerText = `✓ Added ${data.added_chunks} sections from PDF`;
                 renderSources(data.sources);
                 fileInput.value = "";
             }
@@ -344,19 +726,19 @@
 
         async function loadSample() {
             const status = document.getElementById("statusMsg");
-            status.innerText = "⏳ Loading sample DSA notes...";
+            status.innerText = "Loading sample notes...";
             const res = await fetch("/load_sample", { method: "POST" });
             const data = await res.json();
-            status.innerText = `✓ Sample DSA notes loaded! Total chunks: ${data.total}`;
+            status.innerText = `✓ Sample notes ready (${data.total} sections)`;
             renderSources(data.sources);
         }
 
         async function clearVault() {
             const status = document.getElementById("statusMsg");
-            status.innerText = "⏳ Clearing vault...";
+            status.innerText = "Clearing files...";
             const res = await fetch("/clear", { method: "POST" });
             const data = await res.json();
-            status.innerText = `✓ Vault cleared! Active chunks: ${data.total}`;
+            status.innerText = "✓ All files cleared";
             renderSources(data.sources);
         }
 
@@ -364,4 +746,5 @@
     </script>
 </body>
 </html>
+
 
