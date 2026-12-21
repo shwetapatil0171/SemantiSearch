@@ -2,19 +2,32 @@ import io
 import os
 import re
 import json
+import shutil
 import threading
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 import fitz  # PyMuPDF
 import pytesseract
 from PIL import Image
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, send_from_directory
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import normalize
 
 app = Flask(__name__)
 CPP_BINARY = ".\\semantisearch.exe" if os.name == "nt" else "./semantisearch"
+
+# Use Hugging Face /data persistent disk if attached, otherwise local ./storage
+DATA_DIR = "/data" if os.path.isdir("/data") and os.access("/data", os.W_OK) else "storage"
+PDF_DIR = os.path.join(DATA_DIR, "pdfs")
+os.makedirs(PDF_DIR, exist_ok=True)
+
+NOTES_FILE = os.path.join(DATA_DIR, "notes.txt")
+VECTORS_FILE = "vectors.txt"
+
+# Seed persistent notes.txt from repo notes.txt if present on first boot
+if not os.path.exists(NOTES_FILE) and os.path.exists("notes.txt"):
+    shutil.copyfile("notes.txt", NOTES_FILE)
 
 vectorizer = None
 svd = None
@@ -31,11 +44,11 @@ def normalize_words(text):
 def rebuild_vectors():
     global vectorizer, svd
     with index_lock:
-        if not os.path.exists("notes.txt"):
-            with open("notes.txt", "w", encoding="utf-8") as f:
+        if not os.path.exists(NOTES_FILE):
+            with open(NOTES_FILE, "w", encoding="utf-8") as f:
                 f.write("[System_Guide]~NL~Welcome to SemantiSearch! Upload a PDF or load the Sample DSA Notes to test instant retrieval.")
 
-        with open("notes.txt", "r", encoding="utf-8") as f:
+        with open(NOTES_FILE, "r", encoding="utf-8") as f:
             seen = set()
             notes = []
             for line in f:
@@ -43,6 +56,11 @@ def rebuild_vectors():
                 if s and s not in seen:
                     seen.add(s)
                     notes.append(s)
+
+        if not notes:
+            notes = ["[System_Guide]~NL~Vault is empty! Upload a PDF or add a note to begin."]
+            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+                f.write(notes[0])
 
         clean_notes = [normalize_words(n) for n in notes]
 
@@ -62,7 +80,7 @@ def rebuild_vectors():
             svd = None
             embeddings = normalize(tfidf_matrix.toarray())
 
-        with open("vectors.txt", "w", encoding="utf-8") as f:
+        with open(VECTORS_FILE, "w", encoding="utf-8") as f:
             for note, vec in zip(notes, embeddings):
                 safe_label = note.replace(" ", "~SP~")
                 vec_str = " ".join(f"{val:.6f}" for val in vec)
@@ -70,11 +88,11 @@ def rebuild_vectors():
         return len(notes)
 
 def get_indexed_sources():
-    if not os.path.exists("notes.txt"):
+    if not os.path.exists(NOTES_FILE):
         return []
     sources = {}
     seen = set()
-    with open("notes.txt", "r", encoding="utf-8") as f:
+    with open(NOTES_FILE, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line in seen:
@@ -83,7 +101,11 @@ def get_indexed_sources():
             if line.startswith("[") and "]" in line:
                 tag = line[1:line.index("]")]
                 sources[tag] = sources.get(tag, 0) + 1
-    return [{"name": k, "chunks": v} for k, v in sources.items()]
+    saved_pdfs = set(os.listdir(PDF_DIR)) if os.path.exists(PDF_DIR) else set()
+    return [
+        {"name": k, "chunks": v, "has_pdf": k in saved_pdfs}
+        for k, v in sources.items()
+    ]
 
 def clean_pdf_lines(raw_lines):
     noise_patterns = [
@@ -195,6 +217,34 @@ def sources():
 def upload_progress():
     return jsonify(ocr_progress)
 
+@app.route("/saved_pdfs/<path:filename>", methods=["GET"])
+def download_pdf(filename):
+    return send_from_directory(PDF_DIR, filename)
+
+@app.route("/delete_source", methods=["POST"])
+def delete_source():
+    source_name = request.json.get("name", "").strip()
+    if not source_name:
+        return jsonify({"error": "Missing source name"}), 400
+
+    prefix = f"[{source_name}]"
+    with index_lock:
+        if os.path.exists(NOTES_FILE):
+            with open(NOTES_FILE, "r", encoding="utf-8") as f:
+                kept = [line.strip() for line in f if line.strip() and not line.strip().startswith(prefix)]
+            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+                f.write("\n".join(kept))
+
+        pdf_path = os.path.join(PDF_DIR, source_name)
+        if os.path.exists(pdf_path):
+            try:
+                os.remove(pdf_path)
+            except OSError:
+                pass
+
+    total_count = rebuild_vectors()
+    return jsonify({"total": total_count, "sources": get_indexed_sources()})
+
 @app.route("/search", methods=["POST"])
 def search():
     query = request.json.get("query", "").strip()
@@ -247,7 +297,7 @@ def add_note():
     if new_note:
         formatted = new_note.replace("\n", "~NL~")
         with index_lock:
-            with open("notes.txt", "a", encoding="utf-8") as f:
+            with open(NOTES_FILE, "a", encoding="utf-8") as f:
                 f.write("\n[Manual_Note]~NL~" + formatted)
         count = rebuild_vectors()
         return jsonify({"status": "added", "total": count, "sources": get_indexed_sources()})
@@ -261,7 +311,7 @@ def load_sample():
         "[Sample_DSA_Notes.pdf]~NL~--- [Page 3] ---~NL~Quick Sort Partition Algorithm:~NL~QUICK_SORT(A, low, high): Pick the last element as pivot, partition the array so elements smaller than pivot move left and larger elements move right, then recursively sort both sub-arrays. Average time complexity: O(N log N)."
     ]
     with index_lock:
-        with open("notes.txt", "a", encoding="utf-8") as f:
+        with open(NOTES_FILE, "a", encoding="utf-8") as f:
             for s in samples:
                 f.write("\n" + s)
     count = rebuild_vectors()
@@ -270,68 +320,91 @@ def load_sample():
 @app.route("/upload_pdf", methods=["POST"])
 def upload_pdf():
     global ocr_progress
-    if "pdf_file" not in request.files:
-        return jsonify({"error": "No file uploaded"}), 400
+    try:
+        if "pdf_file" not in request.files:
+            return jsonify({"error": "No file uploaded"}), 400
 
-    file = request.files["pdf_file"]
-    if not file.filename.endswith(".pdf"):
-        return jsonify({"error": "Please upload a valid .pdf file"}), 400
+        file = request.files["pdf_file"]
+        if not file.filename or not file.filename.lower().endswith(".pdf"):
+            return jsonify({"error": "Please upload a valid .pdf file"}), 400
 
-    clean_filename = file.filename.replace(" ", "_")
-    pdf_bytes = file.read()
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        clean_filename = re.sub(r'[^A-Za-z0-9._-]', '_', file.filename)
+        pdf_bytes = file.read()
+        if not pdf_bytes:
+            return jsonify({"error": "Uploaded PDF file is empty"}), 400
 
-    final_page_texts = {}
-    scanned_page_nums = []
-    text_pages_count = 0
+        # Save original PDF file to disk so it remains stored and downloadable
+        saved_pdf_path = os.path.join(PDF_DIR, clean_filename)
+        with open(saved_pdf_path, "wb") as pdf_out:
+            pdf_out.write(pdf_bytes)
 
-    for page_num, page in enumerate(doc, start=1):
-        text = page.get_text().strip()
-        if len(text) >= 40:
-            text_pages_count += 1
-            final_page_texts[page_num] = text
-        else:
-            scanned_page_nums.append(page_num)
+        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
 
-    is_scanned_pdf = (text_pages_count / max(len(doc), 1)) < 0.20
+        final_page_texts = {}
+        scanned_page_nums = []
+        text_pages_count = 0
 
-    if is_scanned_pdf and scanned_page_nums:
-        ocr_progress = {"active": True, "done": 0, "total": len(scanned_page_nums)}
-        try:
-            # Render fast 1-channel greyscale at 110 DPI (3x faster than 200 DPI RGB)
-            img_tasks = []
-            for pnum in scanned_page_nums:
-                pix = doc[pnum - 1].get_pixmap(dpi=110, colorspace=fitz.csGRAY)
-                img_tasks.append((pnum, pix.tobytes("png")))
+        for page_num, page in enumerate(doc, start=1):
+            text = page.get_text().strip()
+            if len(text) >= 40:
+                text_pages_count += 1
+                final_page_texts[page_num] = text
+            else:
+                scanned_page_nums.append(page_num)
 
-            with ThreadPoolExecutor(max_workers=4) as executor:
-                for pnum, ocr_text in executor.map(ocr_single_image, img_tasks):
-                    if ocr_text.strip():
-                        final_page_texts[pnum] = ocr_text
-        finally:
-            ocr_progress["active"] = False
+        is_scanned_pdf = (text_pages_count / max(len(doc), 1)) < 0.20
 
-    chunks = make_chunks_from_pages(clean_filename, final_page_texts)
-    if not chunks:
-        return jsonify({"error": "Could not extract text or handwriting from PDF"}), 400
+        if is_scanned_pdf and scanned_page_nums:
+            ocr_progress = {"active": True, "done": 0, "total": len(scanned_page_nums)}
+            try:
+                img_tasks = []
+                for pnum in scanned_page_nums:
+                    pix = doc[pnum - 1].get_pixmap(dpi=110, colorspace=fitz.csGRAY)
+                    img_tasks.append((pnum, pix.tobytes("png")))
 
-    with index_lock:
-        with open("notes.txt", "a", encoding="utf-8") as f:
-            for chunk in chunks:
-                f.write("\n" + chunk)
-    total_count = rebuild_vectors()
+                with ThreadPoolExecutor(max_workers=2) as executor:
+                    for pnum, ocr_text in executor.map(ocr_single_image, img_tasks):
+                        if ocr_text.strip():
+                            final_page_texts[pnum] = ocr_text
+            finally:
+                ocr_progress["active"] = False
 
-    return jsonify({
-        "added_chunks": len(chunks),
-        "total": total_count,
-        "sources": get_indexed_sources()
-    })
+        chunks = make_chunks_from_pages(clean_filename, final_page_texts)
+        if not chunks:
+            return jsonify({"error": "Could not extract text or handwriting from PDF"}), 400
+
+        # Replace any older chunks of the same PDF filename so re-uploads stay clean
+        prefix = f"[{clean_filename}]"
+        with index_lock:
+            existing = []
+            if os.path.exists(NOTES_FILE):
+                with open(NOTES_FILE, "r", encoding="utf-8") as f:
+                    existing = [l.strip() for l in f if l.strip() and not l.strip().startswith(prefix)]
+            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+                f.write("\n".join(existing + chunks))
+
+        total_count = rebuild_vectors()
+
+        return jsonify({
+            "added_chunks": len(chunks),
+            "total": total_count,
+            "sources": get_indexed_sources()
+        })
+    except Exception as e:
+        ocr_progress["active"] = False
+        return jsonify({"error": f"PDF processing failed: {str(e)}"}), 500
 
 @app.route("/clear", methods=["POST"])
 def clear_notes():
     with index_lock:
-        with open("notes.txt", "w", encoding="utf-8") as f:
+        with open(NOTES_FILE, "w", encoding="utf-8") as f:
             f.write("[System_Guide]~NL~Vault cleared! Upload a PDF or load Sample DSA Notes to begin.")
+        if os.path.exists(PDF_DIR):
+            for fname in os.listdir(PDF_DIR):
+                try:
+                    os.remove(os.path.join(PDF_DIR, fname))
+                except OSError:
+                    pass
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
 
