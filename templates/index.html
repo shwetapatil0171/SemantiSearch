@@ -33,10 +33,11 @@
         .topbar {
             background: var(--card-bg);
             border-bottom: 1px solid var(--border-color);
-            padding: 14px 28px;
+            padding: 14px 24px;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 12px;
         }
 
         .brand {
@@ -56,18 +57,19 @@
             justify-content: center;
             font-weight: 700;
             font-size: 1.15rem;
+            flex-shrink: 0;
         }
 
         .brand h1 {
             margin: 0;
-            font-size: 1.35rem;
+            font-size: 1.32rem;
             font-weight: 700;
             color: var(--text-primary);
         }
 
         .brand p {
             margin: 0;
-            font-size: 0.86rem;
+            font-size: 0.85rem;
             color: var(--text-secondary);
         }
 
@@ -81,6 +83,7 @@
             font-family: inherit;
             cursor: pointer;
             width: auto;
+            flex-shrink: 0;
         }
         .tech-toggle:hover {
             background: var(--bg-page);
@@ -89,8 +92,8 @@
 
         .container {
             max-width: 1120px;
-            margin: 24px auto;
-            padding: 0 20px;
+            margin: 22px auto;
+            padding: 0 18px;
             display: grid;
             grid-template-columns: 1fr 315px;
             gap: 24px;
@@ -105,7 +108,7 @@
             background: var(--card-bg);
             border: 1px solid var(--border-color);
             border-radius: 14px;
-            padding: 16px 18px;
+            padding: 14px 16px;
             box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
             margin-bottom: 20px;
         }
@@ -117,8 +120,9 @@
 
         .search-bar input {
             flex: 1;
-            padding: 12px 16px;
-            font-size: 1.06rem;
+            min-width: 0;
+            padding: 12px 14px;
+            font-size: 1.05rem;
             font-family: inherit;
             border: 1.5px solid #cbd5e1;
             border-radius: 10px;
@@ -135,7 +139,7 @@
 
         .search-bar button {
             width: auto;
-            padding: 0 26px;
+            padding: 0 22px;
             background: var(--accent);
             color: white;
             border: none;
@@ -144,6 +148,7 @@
             font-weight: 600;
             cursor: pointer;
             font-family: inherit;
+            flex-shrink: 0;
         }
         .search-bar button:hover { background: var(--accent-hover); }
 
@@ -157,14 +162,14 @@
             background: var(--card-bg);
             border: 1px dashed #cbd5e1;
             border-radius: 14px;
-            padding: 44px 24px;
+            padding: 40px 22px;
             text-align: center;
             color: var(--text-secondary);
         }
 
         .empty-state h3 {
             margin: 0 0 6px 0;
-            font-size: 1.18rem;
+            font-size: 1.16rem;
             color: var(--text-primary);
         }
 
@@ -184,7 +189,7 @@
         }
 
         .query-text {
-            font-size: 1.12rem;
+            font-size: 1.1rem;
             font-weight: 700;
             color: var(--text-primary);
         }
@@ -205,7 +210,7 @@
             background: var(--card-bg);
             border: 1px solid var(--border-color);
             border-radius: 12px;
-            padding: 20px 24px;
+            padding: 18px 20px;
             box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
         }
 
@@ -268,7 +273,7 @@
 
         .result-title {
             margin: 0 0 12px 0;
-            font-size: 1.2rem;
+            font-size: 1.18rem;
             font-weight: 700;
             color: var(--text-primary);
             line-height: 1.35;
@@ -276,15 +281,15 @@
 
         .sub-heading {
             margin: 14px 0 6px 0;
-            font-size: 1.07rem;
+            font-size: 1.06rem;
             font-weight: 700;
             color: var(--text-primary);
         }
 
         .result-content {
             font-family: 'Calibri', 'Segoe UI', sans-serif;
-            font-size: 1.06rem;
-            line-height: 1.7;
+            font-size: 1.05rem;
+            line-height: 1.68;
             color: var(--text-body);
         }
 
@@ -305,7 +310,7 @@
 
         .page-divider {
             display: inline-block;
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.04em;
@@ -321,14 +326,44 @@
             border: 1px solid #e2e8f0;
             border-left: 3px solid var(--accent);
             border-radius: 8px;
-            padding: 12px 15px;
+            padding: 12px 14px;
             font-family: 'Consolas', 'Courier New', monospace;
-            font-size: 0.92rem;
+            font-size: 0.9rem;
             line-height: 1.5;
             color: #0f172a;
             overflow-x: auto;
             white-space: pre-wrap;
             margin: 10px 0;
+        }
+
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            margin: 12px 0;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.94rem;
+            text-align: left;
+        }
+        .data-table th {
+            background: #eef2ff;
+            color: #1e293b;
+            font-weight: 700;
+            padding: 9px 12px;
+            border-bottom: 1.5px solid #cbd5e1;
+        }
+        .data-table td {
+            padding: 8px 12px;
+            border-bottom: 1px solid #e2e8f0;
+            color: #334155;
+            vertical-align: top;
+        }
+        .data-table tr:last-child td {
+            border-bottom: none;
         }
 
         .more-toggle-btn {
@@ -654,7 +689,7 @@
 
         function isCodeLine(line) {
             const t = line.trim();
-            return /^(#include|#define|void\s+|int\s+|char\s+|float\s+|bool\s+|struct\s+|typedef\s+|if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case\s+|default:|return\s+|printf\s*\(|scanf\s*\(|malloc\s*\(|free\s*\(|strcpy\s*\(|\/\/|\/\*|\*\/|\{|\}|[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=))/.test(t);
+            return /^(#include|#define|void\s+|int\s+|char\s+|float\s+|bool\s+|struct\s+|typedef\s+|if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case\s+|default:|return |printf\s*\(|scanf\s*\(|malloc\s*\(|free\s*\(|strcpy\s*\(|\/\/|\/\*|\*\/|\{|\}|[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=))/.test(t);
         }
 
         function parseAndStructureMatch(rawText, query) {
@@ -680,6 +715,7 @@
             const isValidHeading = (txt) =>
                 txt.length >= 6 &&
                 txt.length <= 95 &&
+                !txt.startsWith("| ") &&
                 !isCodeLine(txt) &&
                 !txt.includes(";") &&
                 !/^[a-z]/.test(txt);
@@ -693,6 +729,7 @@
             let bodyHtml = "";
             let inList = false;
             let codeBuffer = [];
+            let tableBuffer = [];
 
             const flushCode = () => {
                 if (codeBuffer.length) {
@@ -701,8 +738,34 @@
                 }
             };
 
+            const flushTable = () => {
+                if (tableBuffer.length) {
+                    let tbl = `<div class="table-wrap"><table class="data-table">`;
+                    tableBuffer.forEach((rowStr, rIdx) => {
+                        const cells = rowStr.slice(1, -1).split("|").map(c => c.trim());
+                        const tag = rIdx === 0 ? "th" : "td";
+                        if (rIdx === 0) tbl += "<thead>";
+                        if (rIdx === 1) tbl += "<tbody>";
+                        tbl += "<tr>" + cells.map(c => `<${tag}>${highlightQueryTerms(escapeHtml(c), query)}</${tag}>`).join("") + "</tr>";
+                        if (rIdx === 0) tbl += "</thead>";
+                    });
+                    if (tableBuffer.length > 1) tbl += "</tbody>";
+                    tbl += `</table></div>`;
+                    bodyHtml += tbl;
+                    tableBuffer = [];
+                }
+            };
+
             lines.forEach(line => {
                 const trimmed = line.trim();
+
+                if (trimmed.startsWith("| ") && trimmed.endsWith(" |")) {
+                    flushCode();
+                    if (inList) { bodyHtml += "</ul>"; inList = false; }
+                    tableBuffer.push(trimmed);
+                    return;
+                }
+                flushTable();
 
                 if (isCodeLine(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
@@ -715,7 +778,7 @@
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
                     bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
-                } else if (/^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-]{3,55}:|Step\s+\d+:|Case\s+[Ss]tudy\s+\d+:|Simple C Program|C Program)\s*/.test(trimmed)) {
+                } else if (/^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-\/]{3,55}:|Step\s+\d+:|Case\s+[Ss]tudy\s+\d+:|Simple C Program|C Program)\s*/.test(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     bodyHtml += `<p class="sub-heading">${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
                 } else if (/^([•\-\*▪➢○❖●]|\d+[\.\)])\s+/.test(trimmed)) {
@@ -728,6 +791,7 @@
                 }
             });
 
+            flushTable();
             flushCode();
             if (inList) bodyHtml += "</ul>";
 
@@ -931,7 +995,3 @@
     </script>
 </body>
 </html>
-
-
-
-
