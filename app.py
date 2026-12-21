@@ -1,7 +1,9 @@
+import io
 import os
 import re
 import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 import fitz  # PyMuPDF
 import pytesseract
 from PIL import Image
@@ -18,6 +20,9 @@ svd = None
 
 def normalize_words(text):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
+    # Boost code-related terms when actual C/C++ syntax is present
+    if any(tok in text for tok in ("#include", "int main", "void ", "struct ", "malloc(")):
+        text += " code program implementation c program"
     return re.sub(r'(ing|ed|es|e|s)\b', '', text)
 
 def rebuild_vectors():
@@ -27,7 +32,13 @@ def rebuild_vectors():
             f.write("[System_Guide]~NL~Welcome to SemantiSearch! Upload a PDF or load the Sample DSA Notes to test instant retrieval.")
 
     with open("notes.txt", "r", encoding="utf-8") as f:
-        notes = [line.strip() for line in f if line.strip()]
+        seen = set()
+        notes = []
+        for line in f:
+            s = line.strip()
+            if s and s not in seen:
+                seen.add(s)
+                notes.append(s)
 
     clean_notes = [normalize_words(n) for n in notes]
 
@@ -58,9 +69,13 @@ def get_indexed_sources():
     if not os.path.exists("notes.txt"):
         return []
     sources = {}
+    seen = set()
     with open("notes.txt", "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
+            if not line or line in seen:
+                continue
+            seen.add(line)
             if line.startswith("[") and "]" in line:
                 tag = line[1:line.index("]")]
                 sources[tag] = sources.get(tag, 0) + 1
@@ -68,39 +83,57 @@ def get_indexed_sources():
 
 def clean_pdf_lines(raw_lines):
     noise_patterns = [
-        r'^Applied Physics\s*\(.*\)$',
-        r'^F\.Y\.B\.Tech\..*Page No\.\s*\d+.*$',
+        r'^Data structures and Algorithms\s*$',
+        r'^Applied Physics\s*\(.*\)\s*$',
+        r'^[SF]\.Y\.?\s*B\.?\s*Tech.*Page No\.\s*\d+.*$',
         r'^Page\s*\d+(\s*of\s*\d+)?$',
         r'^[\[\]⎡⎢⎣⎤⎥⎦\(\)\s]+$'
     ]
     filtered = []
     for line in raw_lines:
-        s = re.sub(r'\s+', ' ', line).strip()
+        if re.match(r'^(\s{2,}|\t|#include|#define|void |int |char |float |bool |struct |typedef |if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case |return |printf|scanf|\{|\})', line):
+            s = line.rstrip()
+        else:
+            s = re.sub(r'\s+', ' ', line).strip()
+
         if not s:
             continue
-        if any(re.match(pat, s, re.IGNORECASE) for pat in noise_patterns):
+        if any(re.match(pat, s.strip(), re.IGNORECASE) for pat in noise_patterns):
             continue
         filtered.append(s)
 
     merged = []
+    code_line_pat = re.compile(r'^(#include|#define|void |int |char |float |bool |struct |typedef |if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case |default:|return |printf|scanf|malloc|free|strcpy|//|/\*|\*|\{|\}|[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=|\())')
+
     for line in filtered:
         if not merged:
             merged.append(line)
             continue
 
         prev = merged[-1]
-        is_heading = bool(re.match(r'^(\d+(\.\d+)*[:\.\)]\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:)$', line))
-        is_bullet = bool(re.match(r'^([•\-\*▪➢]|\d+[\.\)])\s+', line))
-        is_page_tag = line.startswith("--- [Page ")
-        prev_is_page_tag = prev.startswith("--- [Page ")
-        prev_ends_sentence = bool(re.search(r'[.!?:]$', prev))
+        trimmed = line.strip()
+        prev_trimmed = prev.strip()
 
-        if is_heading or is_bullet or is_page_tag or prev_is_page_tag or prev_ends_sentence or len(line) <= 12:
+        is_code = bool(code_line_pat.match(trimmed))
+        prev_is_code = bool(code_line_pat.match(prev_trimmed))
+        is_heading = bool(re.match(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)*[:\.\)]\s+|[A-Z]\.\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|Step\s+\d+|Case\s+[Ss]tudy\s+\d+|CREATE\s+[A-Z\s]+)', trimmed))
+        is_bullet = bool(re.match(r'^([•\-\*▪➢○❖●]|\d+[\.\)])\s+', trimmed))
+        is_page_tag = trimmed.startswith("--- [Page ")
+        prev_is_page_tag = prev_trimmed.startswith("--- [Page ")
+        prev_ends_sentence = bool(re.search(r'[.!?:;\}]$', prev_trimmed))
+
+        if is_code or prev_is_code or is_heading or is_bullet or is_page_tag or prev_is_page_tag or prev_ends_sentence or len(trimmed) <= 15:
             merged.append(line)
         else:
-            merged[-1] = prev + " " + line
+            merged[-1] = prev + " " + trimmed
 
     return merged
+
+def ocr_single_page(page_data):
+    page_num, png_bytes = page_data
+    img = Image.open(io.BytesIO(png_bytes))
+    text = pytesseract.image_to_string(img, config="--psm 6")
+    return page_num, text
 
 rebuild_vectors()
 
@@ -131,6 +164,15 @@ def search():
     result = subprocess.run([CPP_BINARY], capture_output=True, text=True)
     try:
         parsed = json.loads(result.stdout.strip())
+        # Deduplicate returned matches if any identical text slips through
+        unique_matches = []
+        seen_texts = set()
+        for m in parsed.get("matches", []):
+            if m["text"] not in seen_texts:
+                seen_texts.add(m["text"])
+                m["rank"] = len(unique_matches) + 1
+                unique_matches.append(m)
+        parsed["matches"] = unique_matches
         return jsonify(parsed)
     except Exception:
         return jsonify({"error": "Engine parse error", "raw": result.stdout})
@@ -172,19 +214,36 @@ def upload_pdf():
     pdf_bytes = file.read()
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
 
-    all_lines = []
+    extracted_pages = []
+    text_pages_count = 0
     for page_num, page in enumerate(doc, start=1):
         text = page.get_text().strip()
-        if len(text) < 30:
-            pix = page.get_pixmap(dpi=200)
-            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            text = pytesseract.image_to_string(img)
+        if len(text) >= 40:
+            text_pages_count += 1
+        extracted_pages.append((page_num, page, text))
 
-        if not text.strip():
-            continue
+    is_scanned_pdf = (text_pages_count / max(len(doc), 1)) < 0.20
 
+    ocr_tasks = []
+    final_page_texts = {}
+
+    for page_num, page, text in extracted_pages:
+        if len(text) >= 40:
+            final_page_texts[page_num] = text
+        elif is_scanned_pdf:
+            pix = page.get_pixmap(dpi=150)
+            ocr_tasks.append((page_num, pix.tobytes("png")))
+
+    if ocr_tasks:
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            for page_num, ocr_text in executor.map(ocr_single_page, ocr_tasks):
+                if ocr_text.strip():
+                    final_page_texts[page_num] = ocr_text
+
+    all_lines = []
+    for page_num in sorted(final_page_texts.keys()):
         all_lines.append(f"--- [Page {page_num}] ---")
-        all_lines.extend(clean_pdf_lines(text.splitlines()))
+        all_lines.extend(clean_pdf_lines(final_page_texts[page_num].splitlines()))
 
     chunks = []
     current_lines = []
@@ -193,7 +252,7 @@ def upload_pdf():
     for line in all_lines:
         current_lines.append(line)
         current_len += len(line) + 4
-        if current_len >= 1200:
+        if current_len >= 1300:
             chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
             current_lines = current_lines[-3:]
             current_len = sum(len(l) + 4 for l in current_lines)
@@ -220,5 +279,6 @@ def clear_notes():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
+
 
 
