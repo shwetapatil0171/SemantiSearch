@@ -24,7 +24,7 @@ def rebuild_vectors():
     global vectorizer, svd
     if not os.path.exists("notes.txt"):
         with open("notes.txt", "w", encoding="utf-8") as f:
-            f.write("[System_Guide]~NL~Welcome to SemantiSearch! Upload a PDF or load the Sample DSA Notes to test instant C++ K-D Tree retrieval.")
+            f.write("[System_Guide]~NL~Welcome to SemantiSearch! Upload a PDF or load the Sample DSA Notes to test instant retrieval.")
 
     with open("notes.txt", "r", encoding="utf-8") as f:
         notes = [line.strip() for line in f if line.strip()]
@@ -49,7 +49,6 @@ def rebuild_vectors():
 
     with open("vectors.txt", "w", encoding="utf-8") as f:
         for note, vec in zip(notes, embeddings):
-            # Use ~SP~ instead of '_' so snake_case code variable names stay intact!
             safe_label = note.replace(" ", "~SP~")
             vec_str = " ".join(f"{val:.6f}" for val in vec)
             f.write(f"{safe_label} {vec_str}\n")
@@ -66,6 +65,42 @@ def get_indexed_sources():
                 tag = line[1:line.index("]")]
                 sources[tag] = sources.get(tag, 0) + 1
     return [{"name": k, "chunks": v} for k, v in sources.items()]
+
+def clean_pdf_lines(raw_lines):
+    noise_patterns = [
+        r'^Applied Physics\s*\(.*\)$',
+        r'^F\.Y\.B\.Tech\..*Page No\.\s*\d+.*$',
+        r'^Page\s*\d+(\s*of\s*\d+)?$',
+        r'^[\[\]⎡⎢⎣⎤⎥⎦\(\)\s]+$'
+    ]
+    filtered = []
+    for line in raw_lines:
+        s = re.sub(r'\s+', ' ', line).strip()
+        if not s:
+            continue
+        if any(re.match(pat, s, re.IGNORECASE) for pat in noise_patterns):
+            continue
+        filtered.append(s)
+
+    merged = []
+    for line in filtered:
+        if not merged:
+            merged.append(line)
+            continue
+
+        prev = merged[-1]
+        is_heading = bool(re.match(r'^(\d+(\.\d+)*[:\.\)]\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:)$', line))
+        is_bullet = bool(re.match(r'^([•\-\*▪➢]|\d+[\.\)])\s+', line))
+        is_page_tag = line.startswith("--- [Page ")
+        prev_is_page_tag = prev.startswith("--- [Page ")
+        prev_ends_sentence = bool(re.search(r'[.!?:]$', prev))
+
+        if is_heading or is_bullet or is_page_tag or prev_is_page_tag or prev_ends_sentence or len(line) <= 12:
+            merged.append(line)
+        else:
+            merged[-1] = prev + " " + line
+
+    return merged
 
 rebuild_vectors()
 
@@ -98,7 +133,7 @@ def search():
         parsed = json.loads(result.stdout.strip())
         return jsonify(parsed)
     except Exception:
-        return jsonify({"error": "C++ engine parse error", "raw": result.stdout})
+        return jsonify({"error": "Engine parse error", "raw": result.stdout})
 
 @app.route("/add_note", methods=["POST"])
 def add_note():
@@ -149,8 +184,7 @@ def upload_pdf():
             continue
 
         all_lines.append(f"--- [Page {page_num}] ---")
-        lines = [re.sub(r' +', ' ', l).strip() for l in text.splitlines() if l.strip()]
-        all_lines.extend(lines)
+        all_lines.extend(clean_pdf_lines(text.splitlines()))
 
     chunks = []
     current_lines = []
@@ -159,9 +193,9 @@ def upload_pdf():
     for line in all_lines:
         current_lines.append(line)
         current_len += len(line) + 4
-        if current_len >= 1400:
+        if current_len >= 1200:
             chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
-            current_lines = current_lines[-5:]
+            current_lines = current_lines[-3:]
             current_len = sum(len(l) + 4 for l in current_lines)
 
     if current_lines:
@@ -186,4 +220,5 @@ def clear_notes():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
+
 
