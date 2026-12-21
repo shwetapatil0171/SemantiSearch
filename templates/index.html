@@ -756,21 +756,59 @@
                 }
             };
 
-            lines.forEach(line => {
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
                 const trimmed = line.trim();
+
+                if (/^Feature\s+Singly Linked List\s+Doubly Linked List$/i.test(trimmed)) {
+                    flushCode();
+                    if (inList) { bodyHtml += "</ul>"; inList = false; }
+                    tableBuffer.push("| Feature | Singly Linked List | Doubly Linked List |");
+
+                    while (i + 1 < lines.length) {
+                        const nextTrimmed = lines[i + 1].trim();
+                        if (/^(Example|Use|CREATE|---|\•|\d+\.)/i.test(nextTrimmed) || nextTrimmed.endsWith(":")) {
+                            break;
+                        }
+                        i++;
+                        const attr = nextTrimmed;
+                        let valLine = (i + 1 < lines.length) ? lines[++i].trim() : "";
+
+                        const splitPatterns = [
+                            /^(1\s*\(next\))\s+(2\s*\(prev and next\))$/i,
+                            /^(Only forward)\s+(Forward and backward.*)$/i,
+                            /^(Slower\s*\([^)]+\))\s+(Faster\s*\([^)]+\))$/i,
+                            /^(Less)\s+(More\s*\([^)]+\))$/i
+                        ];
+
+                        let col1 = valLine, col2 = "";
+                        for (const pat of splitPatterns) {
+                            const m = valLine.match(pat);
+                            if (m) { col1 = m[1]; col2 = m[2]; break; }
+                        }
+
+                        if (!col2 && i + 1 < lines.length && !/^(Traversal|Memory|Insertion|Example|Use)/i.test(lines[i + 1].trim())) {
+                            col2 = lines[++i].trim();
+                        }
+
+                        tableBuffer.push(`| ${attr} | ${col1} | ${col2} |`);
+                    }
+                    flushTable();
+                    continue;
+                }
 
                 if (trimmed.startsWith("| ") && trimmed.endsWith(" |")) {
                     flushCode();
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     tableBuffer.push(trimmed);
-                    return;
+                    continue;
                 }
                 flushTable();
 
                 if (isCodeLine(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     codeBuffer.push(line);
-                    return;
+                    continue;
                 }
                 flushCode();
 
@@ -778,7 +816,7 @@
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
                     bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
-                } else if (/^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-\/]{3,55}:|Step\s+\d+:|Case\s+[Ss]tudy\s+\d+:|Simple C Program|C Program)\s*/.test(trimmed)) {
+                } else if (/^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-]{3,55}:|Step\s+\d+:|Case\s+[Ss]tudy\s+\d+:|Simple C Program|C Program)\s*/.test(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     bodyHtml += `<p class="sub-heading">${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
                 } else if (/^([•\-\*▪➢○❖●]|\d+[\.\)])\s+/.test(trimmed)) {
@@ -789,7 +827,7 @@
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     bodyHtml += `<p>${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
                 }
-            });
+            }
 
             flushTable();
             flushCode();
