@@ -20,7 +20,6 @@ svd = None
 
 def normalize_words(text):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
-    # Boost code-related terms when actual C/C++ syntax is present
     if any(tok in text for tok in ("#include", "int main", "void ", "struct ", "malloc(")):
         text += " code program implementation c program"
     return re.sub(r'(ing|ed|es|e|s)\b', '', text)
@@ -116,7 +115,7 @@ def clean_pdf_lines(raw_lines):
 
         is_code = bool(code_line_pat.match(trimmed))
         prev_is_code = bool(code_line_pat.match(prev_trimmed))
-        is_heading = bool(re.match(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)*[:\.\)]\s+|[A-Z]\.\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|Step\s+\d+|Case\s+[Ss]tudy\s+\d+|CREATE\s+[A-Z\s]+)', trimmed))
+        is_heading = bool(re.match(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)*[:\.\)]\s+|[A-Z]\.\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|Step\s+\d+|Case\s+[Ss]tudy\s+\d+|CREATE\s+[A-Z\s]+|Simple C Program|C Program)', trimmed))
         is_bullet = bool(re.match(r'^([•\-\*▪➢○❖●]|\d+[\.\)])\s+', trimmed))
         is_page_tag = trimmed.startswith("--- [Page ")
         prev_is_page_tag = prev_trimmed.startswith("--- [Page ")
@@ -164,14 +163,27 @@ def search():
     result = subprocess.run([CPP_BINARY], capture_output=True, text=True)
     try:
         parsed = json.loads(result.stdout.strip())
-        # Deduplicate returned matches if any identical text slips through
+        wants_questions = any(w in query.lower() for w in ("question bank", "exam", "marks", "btl", "q.1", "q.2"))
+
         unique_matches = []
         seen_texts = set()
         for m in parsed.get("matches", []):
-            if m["text"] not in seen_texts:
-                seen_texts.add(m["text"])
-                m["rank"] = len(unique_matches) + 1
-                unique_matches.append(m)
+            txt = m["text"]
+            if txt in seen_texts:
+                continue
+            seen_texts.add(txt)
+
+            # Penalize Question Bank lists unless user explicitly asked for exam questions
+            is_qbank = ("Q. No." in txt and "Marks" in txt) or len(re.findall(r'\bQ\.\d+\b', txt)) >= 3
+            adjusted_score = m["score"] - (18 if (is_qbank and not wants_questions) else 0)
+            m["_sort_score"] = adjusted_score
+            unique_matches.append(m)
+
+        unique_matches.sort(key=lambda x: x["_sort_score"], reverse=True)
+        for idx, m in enumerate(unique_matches, start=1):
+            m["rank"] = idx
+            m.pop("_sort_score", None)
+
         parsed["matches"] = unique_matches
         return jsonify(parsed)
     except Exception:
@@ -245,17 +257,33 @@ def upload_pdf():
         all_lines.append(f"--- [Page {page_num}] ---")
         all_lines.extend(clean_pdf_lines(final_page_texts[page_num].splitlines()))
 
+    # Smart topic-boundary chunking: keeps complete C programs intact without cutting mid-brace
     chunks = []
     current_lines = []
     current_len = 0
+    brace_depth = 0
+
+    topic_break_pat = re.compile(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+\.\d+[:\.\)]\s+|Simple C Program|C Program|Program\s*:|Code\s*:|Case\s+[Ss]tudy\s+\d+|Question Bank)', re.IGNORECASE)
 
     for line in all_lines:
+        trimmed = line.strip()
+        is_new_topic = bool(topic_break_pat.match(trimmed))
+
+        # Break cleanly at a new topic once we have a decent chunk, and NEVER inside open C braces
+        if current_len >= 1100 and is_new_topic and brace_depth <= 0:
+            chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
+            current_lines = []
+            current_len = 0
+
         current_lines.append(line)
         current_len += len(line) + 4
-        if current_len >= 1300:
+        brace_depth += line.count("{") - line.count("}")
+
+        # Hard cap at 2600 chars so huge programs stay in one card
+        if current_len >= 2600 and brace_depth <= 0:
             chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
-            current_lines = current_lines[-3:]
-            current_len = sum(len(l) + 4 for l in current_lines)
+            current_lines = []
+            current_len = 0
 
     if current_lines:
         chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
