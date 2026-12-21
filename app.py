@@ -17,7 +17,6 @@ from sklearn.preprocessing import normalize
 app = Flask(__name__)
 CPP_BINARY = ".\\semantisearch.exe" if os.name == "nt" else "./semantisearch"
 
-# Use Hugging Face /data persistent disk if attached, otherwise local ./storage
 DATA_DIR = "/data" if os.path.isdir("/data") and os.access("/data", os.W_OK) else "storage"
 PDF_DIR = os.path.join(DATA_DIR, "pdfs")
 os.makedirs(PDF_DIR, exist_ok=True)
@@ -25,7 +24,6 @@ os.makedirs(PDF_DIR, exist_ok=True)
 NOTES_FILE = os.path.join(DATA_DIR, "notes.txt")
 VECTORS_FILE = "vectors.txt"
 
-# Seed persistent notes.txt from repo notes.txt if present on first boot
 if not os.path.exists(NOTES_FILE) and os.path.exists("notes.txt"):
     shutil.copyfile("notes.txt", NOTES_FILE)
 
@@ -34,12 +32,16 @@ svd = None
 index_lock = threading.Lock()
 ocr_progress = {"active": False, "done": 0, "total": 0}
 
+
 def normalize_words(text):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
     text = text.replace("liked list", "linked list").replace("progarm", "program").replace("elment", "element")
+    text = re.sub(r'\ba\s*/\s*d\b|\ba\s+d\b', 'ad adc analog to digital', text)
+    text = re.sub(r'\bd\s*/\s*a\b|\bd\s+a\b', 'da dac digital to analog', text)
     if any(tok in text for tok in ("#include", "int main", "void ", "struct ", "malloc(")):
         text += " code program implementation c program"
     return re.sub(r'(ing|ed|es|e|s)\b', '', text)
+
 
 def rebuild_vectors():
     global vectorizer, svd
@@ -87,6 +89,7 @@ def rebuild_vectors():
                 f.write(f"{safe_label} {vec_str}\n")
         return len(notes)
 
+
 def get_indexed_sources():
     if not os.path.exists(NOTES_FILE):
         return []
@@ -110,16 +113,63 @@ def get_indexed_sources():
         for k, v in sources.items()
     ]
 
+
+def extract_page_structured(page):
+    """Extracts prose and detected tables cleanly so table cells stay aligned in rows."""
+    try:
+        tables = page.find_tables()
+    except Exception:
+        tables = None
+
+    if not tables or not tables.tables:
+        return page.get_text().strip()
+
+    table_blocks = []
+    for tab in tables.tables:
+        rows = tab.extract()
+        formatted_rows = []
+        for r in rows:
+            cells = [re.sub(r'\s+', ' ', (c or '')).strip() for c in r]
+            if any(cells):
+                formatted_rows.append("| " + " | ".join(cells) + " |")
+        if formatted_rows:
+            table_blocks.append((tab.bbox[1], "\n".join(formatted_rows)))
+
+    text_blocks = []
+    for blk in page.get_text("blocks"):
+        if blk[6] != 0:
+            continue
+        bx0, by0, bx1, by1, btext = blk[0], blk[1], blk[2], blk[3], blk[4].strip()
+        if not btext:
+            continue
+        in_table = False
+        for tab in tables.tables:
+            tx0, ty0, tx1, ty1 = tab.bbox
+            if bx0 >= tx0 - 4 and by0 >= ty0 - 4 and bx1 <= tx1 + 4 and by1 <= ty1 + 4:
+                in_table = True
+                break
+        if not in_table:
+            text_blocks.append((by0, btext))
+
+    combined = sorted(text_blocks + table_blocks, key=lambda item: item[0])
+    return "\n".join(item[1] for item in combined).strip()
+
+
 def clean_pdf_lines(raw_lines):
     noise_patterns = [
         r'^Data structures and Algorithms\s*$',
         r'^Applied Physics\s*\(.*\)\s*$',
+        r'^Case Study on A\s*/?\s*D and D\s*/?\s*A Converters\s*$',
         r'^[SF]\.Y\.?\s*B\.?\s*Tech.*Page No\.\s*\d+.*$',
         r'^Page\s*\d+(\s*of\s*\d+)?$',
         r'^[\[\]⎡⎢⎣⎤⎥⎦\(\)\s]+$'
     ]
     filtered = []
     for line in raw_lines:
+        if line.startswith("| ") and line.endswith(" |"):
+            filtered.append(line)
+            continue
+
         if re.match(r'^(\s{2,}|\t|#include|#define|void |int |char |float |bool |struct |typedef |if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case |return |printf|scanf|\{|\})', line):
             s = line.rstrip()
         else:
@@ -143,6 +193,8 @@ def clean_pdf_lines(raw_lines):
         trimmed = line.strip()
         prev_trimmed = prev.strip()
 
+        is_table = trimmed.startswith("| ") and trimmed.endswith(" |")
+        prev_is_table = prev_trimmed.startswith("| ") and prev_trimmed.endswith(" |")
         is_code = bool(code_line_pat.match(trimmed))
         prev_is_code = bool(code_line_pat.match(prev_trimmed))
         is_heading = bool(re.match(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)*[:\.\)]\s+|[A-Z]\.\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|Step\s+\d+|Case\s+[Ss]tudy\s+\d+|CREATE\s+[A-Z\s]+|Simple C Program|C Program|Question Bank)', trimmed))
@@ -151,12 +203,13 @@ def clean_pdf_lines(raw_lines):
         prev_is_page_tag = prev_trimmed.startswith("--- [Page ")
         prev_ends_sentence = bool(re.search(r'[.!?:;\}]$', prev_trimmed))
 
-        if is_code or prev_is_code or is_heading or is_bullet or is_page_tag or prev_is_page_tag or prev_ends_sentence or len(trimmed) <= 15:
+        if is_table or prev_is_table or is_code or prev_is_code or is_heading or is_bullet or is_page_tag or prev_is_page_tag or prev_ends_sentence or len(trimmed) <= 15:
             merged.append(line)
         else:
             merged[-1] = prev + " " + trimmed
 
     return merged
+
 
 def make_chunks_from_pages(clean_filename, page_texts_dict):
     all_lines = []
@@ -180,7 +233,7 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
             chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
             current_lines = []
             current_len = 0
-        elif current_len >= 1100 and is_new_topic and brace_depth <= 0:
+        elif current_len >= 1000 and is_new_topic and brace_depth <= 0:
             chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
             current_lines = []
             current_len = 0
@@ -189,7 +242,7 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
         current_len += len(line) + 4
         brace_depth += line.count("{") - line.count("}")
 
-        if current_len >= 2600 and brace_depth <= 0:
+        if current_len >= 2400 and brace_depth <= 0:
             chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
             current_lines = []
             current_len = 0
@@ -197,6 +250,7 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
     if current_lines:
         chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
     return chunks
+
 
 def ocr_single_image(page_data):
     global ocr_progress
@@ -206,23 +260,29 @@ def ocr_single_image(page_data):
     ocr_progress["done"] += 1
     return page_num, text
 
+
 rebuild_vectors()
+
 
 @app.route("/")
 def home():
     return render_template("index.html")
 
+
 @app.route("/sources", methods=["GET"])
 def sources():
     return jsonify({"sources": get_indexed_sources()})
+
 
 @app.route("/upload_progress", methods=["GET"])
 def upload_progress():
     return jsonify(ocr_progress)
 
+
 @app.route("/saved_pdfs/<path:filename>", methods=["GET"])
 def download_pdf(filename):
     return send_from_directory(PDF_DIR, filename)
+
 
 @app.route("/delete_source", methods=["POST"])
 def delete_source():
@@ -248,6 +308,7 @@ def delete_source():
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
 
+
 @app.route("/search", methods=["POST"])
 def search():
     query = request.json.get("query", "").strip()
@@ -269,7 +330,9 @@ def search():
 
     try:
         parsed = json.loads(result.stdout.strip())
-        wants_questions = any(w in query.lower() for w in ("question bank", "exam", "marks", "btl", "q.1", "q.2"))
+        q_lower = query.lower()
+        wants_questions = any(w in q_lower for w in ("question bank", "exam", "marks", "btl", "q.1", "q.2"))
+        is_definition_query = any(q_lower.startswith(p) for p in ("what is", "what are", "define", "explain", "introduction"))
 
         unique_matches = []
         seen_texts = set()
@@ -279,9 +342,19 @@ def search():
                 continue
             seen_texts.add(txt)
 
+            score = m["score"]
             is_qbank = ("Question Bank" in txt) or ("Q. No." in txt and "Marks" in txt) or len(re.findall(r'\bQ\.\d+\b', txt)) >= 3
-            adjusted_score = m["score"] - (35 if (is_qbank and not wants_questions) else 0)
-            m["_sort_score"] = adjusted_score
+            if is_qbank and not wants_questions:
+                score -= 35
+
+            if is_definition_query:
+                low_txt = txt.lower()
+                if "--- [page 1] ---" in low_txt or "--- [page 2] ---" in low_txt:
+                    score += 10
+                if any(k in low_txt for k in ("introduction", "definition", "is a device", "converts analog", "converts digital", "overview")):
+                    score += 8
+
+            m["_sort_score"] = score
             unique_matches.append(m)
 
         unique_matches.sort(key=lambda x: x["_sort_score"], reverse=True)
@@ -294,6 +367,7 @@ def search():
     except Exception:
         return jsonify({"error": "Engine parse error", "raw": result.stdout})
 
+
 @app.route("/add_note", methods=["POST"])
 def add_note():
     new_note = request.json.get("note", "").strip()
@@ -305,6 +379,7 @@ def add_note():
         count = rebuild_vectors()
         return jsonify({"status": "added", "total": count, "sources": get_indexed_sources()})
     return jsonify({"error": "Empty note"})
+
 
 @app.route("/load_sample", methods=["POST"])
 def load_sample():
@@ -319,6 +394,7 @@ def load_sample():
                 f.write("\n" + s)
     count = rebuild_vectors()
     return jsonify({"total": count, "sources": get_indexed_sources()})
+
 
 @app.route("/upload_pdf", methods=["POST"])
 def upload_pdf():
@@ -336,7 +412,6 @@ def upload_pdf():
         if not pdf_bytes:
             return jsonify({"error": "Uploaded PDF file is empty"}), 400
 
-        # Save original PDF file to disk so it remains stored and downloadable
         saved_pdf_path = os.path.join(PDF_DIR, clean_filename)
         with open(saved_pdf_path, "wb") as pdf_out:
             pdf_out.write(pdf_bytes)
@@ -348,7 +423,7 @@ def upload_pdf():
         text_pages_count = 0
 
         for page_num, page in enumerate(doc, start=1):
-            text = page.get_text().strip()
+            text = extract_page_structured(page)
             if len(text) >= 40:
                 text_pages_count += 1
                 final_page_texts[page_num] = text
@@ -376,7 +451,6 @@ def upload_pdf():
         if not chunks:
             return jsonify({"error": "Could not extract text or handwriting from PDF"}), 400
 
-        # Replace any older chunks of the same PDF filename so re-uploads stay clean
         prefix = f"[{clean_filename}]"
         with index_lock:
             existing = []
@@ -397,6 +471,7 @@ def upload_pdf():
         ocr_progress["active"] = False
         return jsonify({"error": f"PDF processing failed: {str(e)}"}), 500
 
+
 @app.route("/clear", methods=["POST"])
 def clear_notes():
     with index_lock:
@@ -410,6 +485,7 @@ def clear_notes():
                     pass
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
