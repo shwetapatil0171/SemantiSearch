@@ -27,10 +27,9 @@
             color: var(--text-primary);
             margin: 0;
             padding: 0;
-            line-height: 1.6;
+            line-height: 1.65;
         }
 
-        /* Minimal Header */
         .topbar {
             background: var(--card-bg);
             border-bottom: 1px solid var(--border-color);
@@ -88,7 +87,6 @@
             color: var(--text-primary);
         }
 
-        /* Main Layout */
         .container {
             max-width: 1120px;
             margin: 24px auto;
@@ -103,7 +101,6 @@
             .container { grid-template-columns: 1fr; }
         }
 
-        /* Top Search Box */
         .search-hero {
             background: var(--card-bg);
             border: 1px solid var(--border-color);
@@ -150,7 +147,6 @@
         }
         .search-bar button:hover { background: var(--accent-hover); }
 
-        /* Results Feed */
         #results-area {
             display: flex;
             flex-direction: column;
@@ -204,12 +200,11 @@
         }
         body.show-tech .telemetry-pill { display: inline-block; }
 
-        /* Structured Result Card */
         .result-card {
             background: var(--card-bg);
             border: 1px solid var(--border-color);
             border-radius: 12px;
-            padding: 18px 22px;
+            padding: 20px 24px;
             box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
         }
 
@@ -279,10 +274,9 @@
             border-color: #c7d2fe;
         }
 
-        /* Structured Typography inside Card */
         .result-title {
-            margin: 0 0 10px 0;
-            font-size: 1.18rem;
+            margin: 0 0 12px 0;
+            font-size: 1.2rem;
             font-weight: 700;
             color: var(--text-primary);
             line-height: 1.35;
@@ -290,8 +284,8 @@
 
         .result-content {
             font-family: 'Calibri', 'Segoe UI', sans-serif;
-            font-size: 1.05rem;
-            line-height: 1.68;
+            font-size: 1.06rem;
+            line-height: 1.7;
             color: var(--text-body);
         }
 
@@ -318,9 +312,9 @@
             letter-spacing: 0.04em;
             color: var(--text-secondary);
             background: #f1f5f9;
-            padding: 2px 8px;
+            padding: 2px 9px;
             border-radius: 5px;
-            margin: 10px 0 6px 0;
+            margin: 12px 0 6px 0;
         }
 
         .code-snippet {
@@ -338,7 +332,6 @@
             margin: 10px 0 0 0;
         }
 
-        /* Right Sidebar */
         .sidebar-card {
             background: var(--card-bg);
             border: 1px solid var(--border-color);
@@ -470,7 +463,6 @@
     </header>
 
     <main class="container">
-        <!-- Left / Main Column: Search Bar at Top + Clean Results -->
         <section>
             <div class="search-hero">
                 <div class="search-bar">
@@ -487,7 +479,6 @@
             </div>
         </section>
 
-        <!-- Right Column: Add Notes & PDFs -->
         <aside class="sidebar-card">
             <h2 class="sidebar-title">Add Documents & Notes</h2>
 
@@ -557,33 +548,49 @@
                 .replace(/>/g, "&gt;");
         }
 
-        // Extracts [Source_Tag], --- [Page X] ---, Title line, and formats body cleanly
-        function parseAndStructureMatch(rawText) {
+        function highlightQueryTerms(htmlText, query) {
+            if (!query) return htmlText;
+            const words = query
+                .toLowerCase()
+                .split(/\s+/)
+                .filter(w => w.length >= 3)
+                .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
+            if (!words.length) return htmlText;
+            const stems = words.map(w => w.length >= 6 ? w.slice(0, -2) + "[a-z]*" : w);
+            const regex = new RegExp(`(${stems.join("|")})`, "gi");
+            return htmlText.replace(regex, `<mark style="background:#fef08a; color:#0f172a; padding:1px 4px; border-radius:4px;">$1</mark>`);
+        }
+
+        function parseAndStructureMatch(rawText, query) {
             let lines = rawText.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== "");
             let sourceName = "";
             let pageLabel = "";
 
-            // 1. Extract [Filename.pdf] tag added by app.py
             if (lines.length && /^\[.+\]$/.test(lines[0].trim())) {
                 sourceName = cleanFileName(lines[0].trim().slice(1, -1));
                 lines.shift();
             }
 
-            // 2. Extract --- [Page X] --- marker if present at the top
             if (lines.length && /^---\s*\[Page\s+\d+\]\s*---$/i.test(lines[0].trim())) {
                 pageLabel = lines[0].trim().replace(/^-+\s*\[|\]\s*-+$/g, "");
                 lines.shift();
             }
 
-            // 3. Extract a clean Title if the first remaining line looks like a heading
             let titleHtml = "";
-            if (lines.length > 1 && lines[0].length <= 95 && !lines[0].startsWith("#include") && !lines[0].includes(";")) {
-                const headingText = lines[0].replace(/:$/, "");
-                titleHtml = `<h3 class="result-title">${escapeHtml(headingText)}</h3>`;
+            const isValidHeading = (txt) =>
+                txt.length >= 8 &&
+                txt.length <= 95 &&
+                !txt.startsWith("#include") &&
+                !txt.includes(";") &&
+                !/^[a-z]/.test(txt);
+
+            if (lines.length > 1 && isValidHeading(lines[0].trim())) {
+                const headingText = lines[0].trim().replace(/:$/, "");
+                titleHtml = `<h3 class="result-title">${highlightQueryTerms(escapeHtml(headingText), query)}</h3>`;
                 lines.shift();
             }
 
-            // 4. Separate normal prose/bullets from code blocks
             const remainingText = lines.join("\n");
             const codeIndicators = ["#include", "int main", "void ", "struct ", "def ", "class ", "return ", "printf(", "malloc("];
             const looksLikeCode = codeIndicators.filter(k => remainingText.includes(k)).length >= 2;
@@ -593,21 +600,42 @@
                 bodyHtml = `<pre class="code-snippet">${escapeHtml(remainingText)}</pre>`;
             } else {
                 let inList = false;
+                let mathBuffer = [];
+
+                const flushMath = () => {
+                    if (mathBuffer.length) {
+                        bodyHtml += `<div style="background:#f8fafc; border-left:3px solid #cbd5e1; padding:6px 12px; margin:8px 0; border-radius:6px; font-weight:600; color:#0f172a;">${escapeHtml(mathBuffer.join(" "))}</div>`;
+                        mathBuffer = [];
+                    }
+                };
+
                 lines.forEach(line => {
                     const trimmed = line.trim();
+
+                    if (trimmed.length <= 14 && !trimmed.startsWith("---")) {
+                        if (inList) { bodyHtml += "</ul>"; inList = false; }
+                        mathBuffer.push(trimmed);
+                        return;
+                    }
+                    flushMath();
+
                     if (/^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed)) {
                         if (inList) { bodyHtml += "</ul>"; inList = false; }
                         const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
                         bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
+                    } else if (/^(\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-]{3,55}:)\s*/.test(trimmed)) {
+                        if (inList) { bodyHtml += "</ul>"; inList = false; }
+                        bodyHtml += `<p style="font-weight:700; color:#0f172a; margin-top:12px; margin-bottom:4px;">${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
                     } else if (/^([•\-\*]|\d+[\.\)])\s+/.test(trimmed)) {
                         if (!inList) { bodyHtml += "<ul>"; inList = true; }
                         const item = trimmed.replace(/^([•\-\*]|\d+[\.\)])\s+/, "");
-                        bodyHtml += `<li>${escapeHtml(item)}</li>`;
+                        bodyHtml += `<li>${highlightQueryTerms(escapeHtml(item), query)}</li>`;
                     } else {
                         if (inList) { bodyHtml += "</ul>"; inList = false; }
-                        bodyHtml += `<p>${escapeHtml(trimmed)}</p>`;
+                        bodyHtml += `<p>${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
                     }
                 });
+                flushMath();
                 if (inList) bodyHtml += "</ul>";
             }
 
@@ -650,7 +678,7 @@
                 const safeId = `match_${Date.now()}_${idx}`;
                 const isTop = idx === 0;
                 const badgeLabel = isTop ? "Best Match" : `Result #${m.rank}`;
-                const parsed = parseAndStructureMatch(m.text);
+                const parsed = parseAndStructureMatch(m.text, q);
 
                 cardsHtml += `
                     <div class="result-card ${isTop ? 'top-hit' : ''}">
@@ -746,5 +774,6 @@
     </script>
 </body>
 </html>
+
 
 
