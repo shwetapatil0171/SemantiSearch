@@ -18,7 +18,7 @@ from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import normalize
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25 MB max limit
+app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25 MB max upload
 
 CPP_BINARY = os.path.abspath(".\\semantisearch.exe" if os.name == "nt" else "./semantisearch")
 
@@ -41,16 +41,19 @@ svd = None
 index_lock = threading.Lock()
 ocr_progress = {"active": False, "done": 0, "total": 0}
 
-
 def normalize_words(text):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
-    text = text.replace("liked list", "linked list").replace("progarm", "program").replace("elment", "element")
+    text = (text.replace("liked list", "linked list")
+                .replace("progarm", "program")
+                .replace("elment", "element")
+                .replace("inverselapalce", "inverse laplace")
+                .replace("inverselaplace", "inverse laplace")
+                .replace("lapalce", "laplace"))
     text = re.sub(r'\ba\s*/\s*d\b|\ba\s+d\b', 'ad adc analog to digital', text)
     text = re.sub(r'\bd\s*/\s*a\b|\bd\s+a\b', 'da dac digital to analog', text)
     if any(tok in text for tok in ("#include", "int main", "void ", "struct ", "malloc(")):
         text += " code program implementation c program"
     return re.sub(r'(ing|ed|es|e|s)\b', '', text)
-
 
 def rebuild_vectors():
     global vectorizer, svd
@@ -102,7 +105,6 @@ def rebuild_vectors():
     gc.collect()
     return count
 
-
 def get_indexed_sources():
     if not os.path.exists(NOTES_FILE):
         return []
@@ -122,10 +124,13 @@ def get_indexed_sources():
 
     return [{"name": k, "chunks": v, "has_pdf": False} for k, v in sources.items()]
 
-
 def extract_page_structured(page):
-    return page.get_text("text").strip()
-
+    txt = page.get_text("text").strip()
+    return (txt.replace("\uf03d", "=")
+               .replace("\uf02d", "-")
+               .replace("\uf02b", "+")
+               .replace("\uf028", "(")
+               .replace("\uf029", ")"))
 
 def clean_pdf_lines(raw_lines):
     noise_patterns = [
@@ -182,7 +187,6 @@ def clean_pdf_lines(raw_lines):
 
     return merged
 
-
 def make_chunks_from_pages(clean_filename, page_texts_dict):
     all_lines = []
     for page_num in sorted(page_texts_dict.keys()):
@@ -223,24 +227,19 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
         chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
     return chunks
 
-
 rebuild_vectors()
-
 
 @app.route("/")
 def home():
     return render_template("index.html")
 
-
 @app.route("/sources", methods=["GET"])
 def sources():
     return jsonify({"sources": get_indexed_sources()})
 
-
 @app.route("/upload_progress", methods=["GET"])
 def upload_progress():
     return jsonify(ocr_progress)
-
 
 @app.route("/delete_source", methods=["POST"])
 def delete_source():
@@ -258,7 +257,6 @@ def delete_source():
 
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
-
 
 @app.route("/search", methods=["POST"])
 def search():
@@ -326,7 +324,6 @@ def search():
     except Exception:
         return jsonify({"error": "Engine parse error", "raw": result.stdout})
 
-
 @app.route("/add_note", methods=["POST"])
 def add_note():
     new_note = request.json.get("note", "").strip()
@@ -338,7 +335,6 @@ def add_note():
         count = rebuild_vectors()
         return jsonify({"status": "added", "total": count, "sources": get_indexed_sources()})
     return jsonify({"error": "Empty note"})
-
 
 @app.route("/load_sample", methods=["POST"])
 def load_sample():
@@ -353,7 +349,6 @@ def load_sample():
                 f.write("\n" + s)
     count = rebuild_vectors()
     return jsonify({"total": count, "sources": get_indexed_sources()})
-
 
 @app.route("/index_text", methods=["POST"])
 def index_text():
@@ -395,7 +390,6 @@ def index_text():
     except Exception as e:
         gc.collect()
         return jsonify({"error": f"Indexing failed: {str(e)}"}), 500
-
 
 @app.route("/upload_pdf", methods=["POST"])
 def upload_pdf():
@@ -475,7 +469,6 @@ def upload_pdf():
         if temp_pdf_path and os.path.exists(temp_pdf_path):
             os.remove(temp_pdf_path)
 
-
 @app.route("/clear", methods=["POST"])
 def clear_notes():
     with index_lock:
@@ -483,7 +476,6 @@ def clear_notes():
             f.write("[System_Guide]~NL~Vault cleared! Upload a PDF or load Sample DSA Notes to begin.")
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
-
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
