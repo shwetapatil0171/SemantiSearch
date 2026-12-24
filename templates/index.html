@@ -1,614 +1,172 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SemantiSearch</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SemantiSearch — Semantic PDF & Notes Search</title>
+
+    <!-- PWA Manifest & Theme -->
+    <link rel="manifest" href="/static/manifest.json" />
+    <meta name="theme-color" content="#2563eb" />
+
+    <!-- Load PDF.js & Tesseract.js safely -->
+    <script>
+        (function () {
+            const pdfScript = document.createElement("script");
+            pdfScript.src = ["https://", "cdnjs.", "cloudflare.com", "/ajax/libs/pdf.js/3.11.174/pdf.min.js"].join("");
+            pdfScript.onload = function () {
+                if (window.pdfjsLib) {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = [
+                        "https://",
+                        "cdnjs.",
+                        "cloudflare.com",
+                        "/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"
+                    ].join("");
+                }
+            };
+            document.head.appendChild(pdfScript);
+
+            const ocrScript = document.createElement("script");
+            ocrScript.src = ["https://", "cdn.", "jsdelivr.net", "/npm/tesseract.js@5/dist/tesseract.min.js"].join("");
+            document.head.appendChild(ocrScript);
+        })();
+    </script>
+
     <style>
-        :root {
-            --bg-page: #f4f6f9;
-            --card-bg: #ffffff;
-            --border-color: #e2e8f0;
-            --text-primary: #0f172a;
-            --text-body: #334155;
-            --text-secondary: #64748b;
-            --accent: #4f46e5;
-            --accent-hover: #4338ca;
-            --accent-soft: #eef2ff;
-            --success: #059669;
-            --success-soft: #ecfdf5;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        body { background: #f8fafc; color: #0f172a; min-height: 100vh; padding: 24px; }
+        .container { max-width: 1150px; margin: 0 auto; }
 
-        * { box-sizing: border-box; }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .logo { width: 42px; height: 42px; background: #2563eb; color: #fff; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 1.3rem; }
+        .brand h1 { font-size: 1.5rem; color: #0f172a; }
+        .brand p { color: #64748b; font-size: 0.9rem; }
+        .stats-pill { background: #ffffff; border: 1px solid #e2e8f0; padding: 8px 14px; border-radius: 999px; font-size: 0.85rem; color: #475569; font-weight: 500; }
 
-        body {
-            font-family: 'Calibri', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: var(--bg-page);
-            color: var(--text-primary);
-            margin: 0;
-            padding: 0;
-            line-height: 1.65;
-        }
+        .grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
+        @media (max-width: 850px) { .grid { grid-template-columns: 1fr; } }
 
-        .topbar {
-            background: var(--card-bg);
-            border-bottom: 1px solid var(--border-color);
-            padding: 14px 24px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-        }
+        .panel { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+        .search-box { display: flex; gap: 10px; margin-bottom: 18px; }
+        input[type="text"], textarea { width: 100%; background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a; padding: 12px 14px; border-radius: 10px; font-size: 0.95rem; outline: none; }
+        input[type="text"]:focus, textarea:focus { border-color: #2563eb; background: #ffffff; }
 
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 11px;
-        }
+        button { background: #2563eb; color: #fff; border: none; padding: 11px 16px; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 0.9rem; transition: background 0.15s; }
+        button:hover { background: #1d4ed8; }
+        .btn-secondary { background: #e2e8f0; color: #0f172a; }
+        .btn-secondary:hover { background: #cbd5e1; }
+        .btn-danger { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+        .btn-danger:hover { background: #fecaca; }
 
-        .logo {
-            width: 34px;
-            height: 34px;
-            border-radius: 9px;
-            background: var(--accent);
-            color: #fff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            font-size: 1.15rem;
-            flex-shrink: 0;
-        }
+        .empty-state { text-align: center; padding: 45px 16px; color: #64748b; }
+        .query-group { margin-bottom: 24px; }
+        .query-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+        .query-text { font-weight: 700; font-size: 1rem; color: #0f172a; }
+        .telemetry-pill { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
 
-        .brand h1 {
-            margin: 0;
-            font-size: 1.32rem;
-            font-weight: 700;
-            color: var(--text-primary);
-        }
+        .result-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+        .result-card.top-hit { border: 1.5px solid #2563eb; background: #f8fafc; box-shadow: 0 2px 6px rgba(37,99,235,0.08); }
+        .result-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+        .badge-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .rank-badge { background: #2563eb; color: #fff; padding: 3px 9px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; }
+        .source-pill { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 3px 9px; border-radius: 6px; font-size: 0.78rem; font-weight: 500; }
+        .score-badge { background: #dcfce7; color: #166534; padding: 3px 9px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; }
+        .copy-btn { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 5px 10px; font-size: 0.78rem; border-radius: 7px; }
+        .copy-btn:hover { background: #e2e8f0; }
 
-        .brand p {
-            margin: 0;
-            font-size: 0.85rem;
-            color: var(--text-secondary);
-        }
+        .result-title { font-size: 1.05rem; color: #0f172a; margin-bottom: 8px; }
+        .result-content p { line-height: 1.6; color: #1e293b; font-size: 0.93rem; margin-bottom: 8px; }
+        .result-content ul { padding-left: 20px; margin-bottom: 8px; color: #1e293b; font-size: 0.93rem; line-height: 1.6; }
+        .sub-heading { font-weight: 700; color: #0f172a; margin-top: 8px; }
+        .page-divider { font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; margin: 10px 0 6px; border-bottom: 1px dashed #cbd5e1; padding-bottom: 2px; }
+        .code-snippet { background: #0f172a; color: #f8fafc; padding: 12px; border-radius: 8px; overflow-x: auto; font-family: ui-monospace, monospace; font-size: 0.85rem; margin: 8px 0; }
+        .table-wrap { overflow-x: auto; margin: 8px 0; }
+        .data-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+        .data-table th, .data-table td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
+        .data-table th { background: #f1f5f9; font-weight: 700; }
 
-        .tech-toggle {
-            background: transparent;
-            border: 1px solid var(--border-color);
-            color: var(--text-secondary);
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-size: 0.84rem;
-            font-family: inherit;
-            cursor: pointer;
-            width: auto;
-            flex-shrink: 0;
-        }
-        .tech-toggle:hover {
-            background: var(--bg-page);
-            color: var(--text-primary);
-        }
+        .more-toggle-btn { width: 100%; background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; margin-top: 4px; font-size: 0.84rem; }
+        .more-toggle-btn:hover { background: #e2e8f0; }
+        .extra-matches { display: none; margin-top: 10px; }
+        .extra-matches.open { display: block; }
 
-        .container {
-            max-width: 1120px;
-            margin: 22px auto;
-            padding: 0 18px;
-            display: grid;
-            grid-template-columns: 1fr 315px;
-            gap: 24px;
-            align-items: start;
-        }
+        .sidebar-section { margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid #e2e8f0; }
+        .sidebar-section:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .sidebar-section h3 { font-size: 1rem; margin-bottom: 10px; color: #0f172a; }
+        input[type="file"] { width: 100%; background: #f8fafc; border: 1px dashed #94a3b8; padding: 10px; border-radius: 10px; font-size: 0.85rem; margin-bottom: 10px; }
+        #statusMsg { font-size: 0.84rem; font-weight: 600; margin-top: 8px; min-height: 18px; }
 
-        @media (max-width: 860px) {
-            .container { grid-template-columns: 1fr; }
-        }
-
-        .search-hero {
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 14px;
-            padding: 14px 16px;
-            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-            margin-bottom: 20px;
-        }
-
-        .search-bar {
-            display: flex;
-            gap: 10px;
-        }
-
-        .search-bar input {
-            flex: 1;
-            min-width: 0;
-            padding: 12px 14px;
-            font-size: 1.05rem;
-            font-family: inherit;
-            border: 1.5px solid #cbd5e1;
-            border-radius: 10px;
-            color: var(--text-primary);
-            background: #f8fafc;
-            transition: border-color 0.15s, background 0.15s;
-        }
-
-        .search-bar input:focus {
-            outline: none;
-            border-color: var(--accent);
-            background: #ffffff;
-        }
-
-        .search-bar button {
-            width: auto;
-            padding: 0 22px;
-            background: var(--accent);
-            color: white;
-            border: none;
-            border-radius: 10px;
-            font-size: 1.02rem;
-            font-weight: 600;
-            cursor: pointer;
-            font-family: inherit;
-            flex-shrink: 0;
-        }
-        .search-bar button:hover { background: var(--accent-hover); }
-
-        #results-area {
-            display: flex;
-            flex-direction: column;
-            gap: 24px;
-        }
-
-        .empty-state {
-            background: var(--card-bg);
-            border: 1px dashed #cbd5e1;
-            border-radius: 14px;
-            padding: 40px 22px;
-            text-align: center;
-            color: var(--text-secondary);
-        }
-
-        .empty-state h3 {
-            margin: 0 0 6px 0;
-            font-size: 1.16rem;
-            color: var(--text-primary);
-        }
-
-        .query-group {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .query-heading {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            padding: 0 4px;
-        }
-
-        .query-text {
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: var(--text-primary);
-        }
-
-        .telemetry-pill, .score-badge {
-            font-size: 0.8rem;
-            color: var(--success);
-            background: var(--success-soft);
-            padding: 3px 10px;
-            border-radius: 999px;
-            font-weight: 600;
-            display: none;
-        }
-        body.show-tech .telemetry-pill,
-        body.show-tech .score-badge { display: inline-block; }
-
-        .result-card {
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 18px 20px;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
-        }
-
-        .result-card.top-hit {
-            border-left: 4px solid var(--accent);
-        }
-
-        .result-meta {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-bottom: 14px;
-            padding-bottom: 10px;
-            border-bottom: 1px solid #f1f5f9;
-        }
-
-        .badge-group {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-
-        .rank-badge {
-            font-size: 0.84rem;
-            font-weight: 700;
-            padding: 3px 11px;
-            border-radius: 6px;
-            background: var(--accent-soft);
-            color: var(--accent);
-        }
-
-        .source-pill {
-            font-size: 0.84rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-            background: #f1f5f9;
-            padding: 3px 11px;
-            border-radius: 6px;
-        }
-
-        .copy-btn {
-            background: #f8fafc;
-            border: 1px solid var(--border-color);
-            color: var(--text-secondary);
-            padding: 4px 12px;
-            border-radius: 6px;
-            font-size: 0.82rem;
-            font-family: inherit;
-            cursor: pointer;
-            width: auto;
-        }
-        .copy-btn:hover {
-            background: var(--accent-soft);
-            color: var(--accent);
-            border-color: #c7d2fe;
-        }
-
-        .result-title {
-            margin: 0 0 12px 0;
-            font-size: 1.18rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            line-height: 1.35;
-        }
-
-        .sub-heading {
-            margin: 14px 0 6px 0;
-            font-size: 1.06rem;
-            font-weight: 700;
-            color: var(--text-primary);
-        }
-
-        .result-content {
-            font-family: 'Calibri', 'Segoe UI', sans-serif;
-            font-size: 1.05rem;
-            line-height: 1.68;
-            color: var(--text-body);
-        }
-
-        .result-content p {
-            margin: 0 0 10px 0;
-        }
-        .result-content p:last-child {
-            margin-bottom: 0;
-        }
-
-        .result-content ul {
-            margin: 6px 0 12px 0;
-            padding-left: 22px;
-        }
-        .result-content li {
-            margin-bottom: 6px;
-        }
-
-        .page-divider {
-            display: inline-block;
-            font-size: 0.76rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: var(--text-secondary);
-            background: #f1f5f9;
-            padding: 2px 9px;
-            border-radius: 5px;
-            margin: 12px 0 6px 0;
-        }
-
-        .code-snippet {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-left: 3px solid var(--accent);
-            border-radius: 8px;
-            padding: 12px 14px;
-            font-family: 'Consolas', 'Courier New', monospace;
-            font-size: 0.9rem;
-            line-height: 1.5;
-            color: #0f172a;
-            overflow-x: auto;
-            white-space: pre-wrap;
-            margin: 10px 0;
-        }
-
-        .table-wrap {
-            width: 100%;
-            overflow-x: auto;
-            margin: 12px 0;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-        }
-        .data-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 0.94rem;
-            text-align: left;
-        }
-        .data-table th {
-            background: #eef2ff;
-            color: #1e293b;
-            font-weight: 700;
-            padding: 9px 12px;
-            border-bottom: 1.5px solid #cbd5e1;
-        }
-        .data-table td {
-            padding: 8px 12px;
-            border-bottom: 1px solid #e2e8f0;
-            color: #334155;
-            vertical-align: top;
-        }
-        .data-table tr:last-child td {
-            border-bottom: none;
-        }
-
-        .more-toggle-btn {
-            align-self: flex-start;
-            background: var(--card-bg);
-            border: 1px solid #cbd5e1;
-            color: var(--text-secondary);
-            padding: 7px 14px;
-            border-radius: 8px;
-            font-size: 0.88rem;
-            font-weight: 600;
-            font-family: inherit;
-            cursor: pointer;
-            width: auto;
-        }
-        .more-toggle-btn:hover {
-            background: #f8fafc;
-            color: var(--text-primary);
-            border-color: #94a3b8;
-        }
-
-        .extra-matches {
-            display: none;
-            flex-direction: column;
-            gap: 12px;
-        }
-        .extra-matches.open {
-            display: flex;
-        }
-
-        .sidebar-card {
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 14px;
-            padding: 18px;
-            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-        }
-
-        .sidebar-title {
-            margin: 0 0 14px 0;
-            font-size: 1.05rem;
-            font-weight: 700;
-            color: var(--text-primary);
-        }
-
-        .field-label {
-            display: block;
-            font-size: 0.9rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-            margin-bottom: 6px;
-        }
-
-        textarea {
-            width: 100%;
-            padding: 10px 12px;
-            border-radius: 8px;
-            border: 1px solid #cbd5e1;
-            font-family: inherit;
-            font-size: 0.96rem;
-            resize: vertical;
-        }
-        textarea:focus { outline: none; border-color: var(--accent); }
-
-        .file-box {
-            border: 1.5px dashed #cbd5e1;
-            border-radius: 8px;
-            padding: 10px;
-            background: #f8fafc;
-            margin-bottom: 8px;
-        }
-        input[type="file"] { width: 100%; font-size: 0.86rem; font-family: inherit; }
-
-        .btn {
-            width: 100%;
-            padding: 9px 14px;
-            border-radius: 8px;
-            border: none;
-            font-family: inherit;
-            font-size: 0.94rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background 0.15s;
-        }
-
-        .btn-primary { background: var(--accent); color: white; }
-        .btn-primary:hover { background: var(--accent-hover); }
-
-        .btn-success { background: var(--success); color: white; margin-top: 8px; }
-        .btn-success:hover { background: #047857; }
-
-        .btn-outline {
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
-            color: var(--text-primary);
-            font-size: 0.86rem;
-            padding: 7px 10px;
-        }
-        .btn-outline:hover { background: #f1f5f9; }
-
-        .divider {
-            border: 0;
-            border-top: 1px solid var(--border-color);
-            margin: 16px 0;
-        }
-
-        #statusMsg {
-            display: block;
-            margin-top: 8px;
-            font-size: 0.86rem;
-            color: var(--success);
-            font-weight: 600;
-            min-height: 18px;
-        }
-
-        .source-list {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            max-height: 190px;
-            overflow-y: auto;
-            margin-top: 6px;
-        }
-
-        .source-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 6px;
-            background: #f8fafc;
-            border: 1px solid var(--border-color);
-            padding: 7px 10px;
-            border-radius: 8px;
-            font-size: 0.88rem;
-        }
-
-        .source-name-link {
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            max-width: 145px;
-            color: var(--text-primary);
-            text-decoration: none;
-        }
-        .source-name-link:hover {
-            color: var(--accent);
-            text-decoration: underline;
-        }
-
-        .source-actions {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            flex-shrink: 0;
-        }
-
-        .source-count {
-            font-size: 0.76rem;
-            font-weight: 600;
-            color: var(--accent);
-            background: var(--accent-soft);
-            padding: 2px 7px;
-            border-radius: 999px;
-        }
-
-        .del-source-btn {
-            background: transparent;
-            border: none;
-            color: #94a3b8;
-            font-size: 1rem;
-            font-weight: 700;
-            line-height: 1;
-            padding: 2px 5px;
-            cursor: pointer;
-            border-radius: 4px;
-            width: auto;
-        }
-        .del-source-btn:hover {
-            background: #fee2e2;
-            color: #dc2626;
-        }
+        .source-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 230px; overflow-y: auto; }
+        .source-item { display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; padding: 8px 10px; border-radius: 8px; font-size: 0.85rem; gap: 8px; }
+        .source-name-link { color: #0f172a; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+        .source-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .source-count { background: #e2e8f0; color: #334155; padding: 2px 7px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+        .del-source-btn { background: transparent; color: #dc2626; padding: 2px 7px; font-size: 1rem; line-height: 1; }
+        .del-source-btn:hover { background: #fee2e2; }
+        .action-row { display: flex; gap: 8px; margin-top: 12px; }
+        .action-row button { flex: 1; font-size: 0.82rem; padding: 9px 10px; }
     </style>
 </head>
 <body>
-
-    <header class="topbar">
-        <div class="brand">
-            <div class="logo">S</div>
-            <div>
-                <h1>SemantiSearch</h1>
-                <p>Search your notes and PDFs by meaning</p>
+    <div class="container">
+        <header>
+            <div class="brand">
+                <div class="logo">S</div>
+                <div>
+                    <h1>SemantiSearch</h1>
+                    <p>Search your notes and PDFs by meaning</p>
+                </div>
             </div>
-        </div>
-        <button class="tech-toggle" onclick="document.body.classList.toggle('show-tech')">
-            ⚙️ Engine Stats
-        </button>
-    </header>
+            <div class="stats-pill">⚙ C++17 K-D Tree • 64D SVD</div>
+        </header>
 
-    <main class="container">
-        <section>
-            <div class="search-hero">
-                <div class="search-bar">
-                    <input type="text" id="queryInput" placeholder="Ask a question or search your documents..." onkeypress="if(event.key==='Enter') runSearch()">
+        <div class="grid">
+            <div class="panel">
+                <div class="search-box">
+                    <input type="text" id="queryInput" placeholder="Ask a question, definition, formula, or program..." onkeydown="if(event.key==='Enter') runSearch()" />
                     <button onclick="runSearch()">Search</button>
                 </div>
-            </div>
 
-            <div id="results-area">
-                <div class="empty-state" id="emptyHint">
-                    <h3>Ready to search your knowledge</h3>
-                    <p style="margin: 0;">Type a question above, or upload a PDF / click <b>Load Sample Notes</b> on the right to try it out.</p>
+                <div id="results-area">
+                    <div class="empty-state" id="emptyHint">
+                        <h3>Ready to search your knowledge</h3>
+                        <p style="margin-top: 6px;">Type a question above, or upload a PDF / click <strong>Load Sample Notes</strong> on the right to try it out.</p>
+                    </div>
                 </div>
             </div>
-        </section>
 
-        <aside class="sidebar-card">
-            <h2 class="sidebar-title">Add Documents & Notes</h2>
+            <div class="panel">
+                <div class="sidebar-section">
+                    <h3>Add Documents &amp; Notes</h3>
+                    <input type="file" id="pdfInput" accept=".pdf" />
+                    <button style="width: 100%;" onclick="uploadPDF()">Upload &amp; Index PDF</button>
+                    <div id="statusMsg"></div>
+                </div>
 
-            <label class="field-label">Upload PDF</label>
-            <div class="file-box">
-                <input type="file" id="pdfInput" accept=".pdf">
+                <div class="sidebar-section">
+                    <h3>Quick Note</h3>
+                    <textarea id="noteInput" rows="3" placeholder="Paste an important definition, formula, or answer..."></textarea>
+                    <button style="width: 100%; margin-top: 8px;" onclick="addNote()">+ Save Note</button>
+                </div>
+
+                <div class="sidebar-section">
+                    <h3>Saved Files (<span id="fileCount">0</span>)</h3>
+                    <div class="source-list" id="sourceList"></div>
+                    <div class="action-row">
+                        <button class="btn-secondary" onclick="loadSample()">Load Sample Notes</button>
+                        <button class="btn-danger" onclick="clearVault()">Clear All</button>
+                    </div>
+                </div>
             </div>
-            <button class="btn btn-primary" onclick="uploadPDF()">Upload & Index PDF</button>
-
-            <hr class="divider">
-
-            <label class="field-label">Quick Note</label>
-            <textarea id="noteInput" rows="3" placeholder="Paste text, notes, or definitions here..."></textarea>
-            <button class="btn btn-success" onclick="addNote()">+ Save Note</button>
-
-            <small id="statusMsg"></small>
-
-            <hr class="divider">
-
-            <label class="field-label">Saved Files (<span id="fileCount">0</span>)</label>
-            <div class="source-list" id="sourceList"></div>
-
-            <div style="display: flex; gap: 8px; margin-top: 14px;">
-                <button class="btn btn-outline" onclick="loadSample()">Load Sample Notes</button>
-                <button class="btn btn-outline" onclick="clearVault()">Clear All</button>
-            </div>
-        </aside>
-    </main>
+        </div>
+    </div>
 
     <script>
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+        }
+
         function cleanFileName(name) {
             return name.replace(/_/g, " ");
         }
@@ -759,43 +317,6 @@
             for (let i = 0; i < lines.length; i++) {
                 const line = lines[i];
                 const trimmed = line.trim();
-
-                if (/^Feature\s+Singly Linked List\s+Doubly Linked List$/i.test(trimmed)) {
-                    flushCode();
-                    if (inList) { bodyHtml += "</ul>"; inList = false; }
-                    tableBuffer.push("| Feature | Singly Linked List | Doubly Linked List |");
-
-                    while (i + 1 < lines.length) {
-                        const nextTrimmed = lines[i + 1].trim();
-                        if (/^(Example|Use|CREATE|---|\•|\d+\.)/i.test(nextTrimmed) || nextTrimmed.endsWith(":")) {
-                            break;
-                        }
-                        i++;
-                        const attr = nextTrimmed;
-                        let valLine = (i + 1 < lines.length) ? lines[++i].trim() : "";
-
-                        const splitPatterns = [
-                            /^(1\s*\(next\))\s+(2\s*\(prev and next\))$/i,
-                            /^(Only forward)\s+(Forward and backward.*)$/i,
-                            /^(Slower\s*\([^)]+\))\s+(Faster\s*\([^)]+\))$/i,
-                            /^(Less)\s+(More\s*\([^)]+\))$/i
-                        ];
-
-                        let col1 = valLine, col2 = "";
-                        for (const pat of splitPatterns) {
-                            const m = valLine.match(pat);
-                            if (m) { col1 = m[1]; col2 = m[2]; break; }
-                        }
-
-                        if (!col2 && i + 1 < lines.length && !/^(Traversal|Memory|Insertion|Example|Use)/i.test(lines[i + 1].trim())) {
-                            col2 = lines[++i].trim();
-                        }
-
-                        tableBuffer.push(`| ${attr} | ${col1} | ${col2} |`);
-                    }
-                    flushTable();
-                    continue;
-                }
 
                 if (trimmed.startsWith("| ") && trimmed.endsWith(" |")) {
                     flushCode();
@@ -964,48 +485,107 @@
 
             const status = document.getElementById("statusMsg");
             status.style.color = "#059669";
-            status.innerText = "Reading PDF...";
 
-            const pollTimer = setInterval(async () => {
-                try {
-                    const pRes = await fetch("/upload_progress");
-                    const pData = await pRes.json();
-                    if (pData.active && pData.total > 0) {
-                        const pct = Math.round((pData.done / pData.total) * 100);
-                        status.innerText = `Reading pages: ${pData.done} / ${pData.total} (${pct}%)...`;
-                    }
-                } catch (e) {}
-            }, 1000);
+            if (!window.pdfjsLib) {
+                status.style.color = "#dc2626";
+                status.innerText = "PDF engine still loading, please click Upload again in 2 seconds.";
+                return;
+            }
 
-            const formData = new FormData();
-            formData.append("pdf_file", fileInput.files[0]);
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = [
+                "https://",
+                "cdnjs.",
+                "cloudflare.com",
+                "/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"
+            ].join("");
+
+            const file = fileInput.files[0];
 
             try {
-                const res = await fetch("/upload_pdf", { method: "POST", body: formData });
-                const rawText = await res.text();
-                let data;
-                try {
-                    data = JSON.parse(rawText);
-                } catch {
-                    status.style.color = "#dc2626";
-                    status.innerText = "Server error/timeout while reading PDF. Check Dockerfile timeout.";
-                    return;
+                status.innerText = `Checking ${cleanFileName(file.name)}...`;
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                const totalPages = pdf.numPages;
+
+                // Quick 3-page check to see if PDF is typed or scanned
+                let sampleTyped = 0;
+                const checkLimit = Math.min(totalPages, 3);
+                for (let p = 1; p <= checkLimit; p++) {
+                    const page = await pdf.getPage(p);
+                    const content = await page.getTextContent();
+                    const text = content.items.map(i => i.str).join(" ").trim();
+                    if (text.length >= 40) sampleTyped++;
                 }
 
-                if (!res.ok || data.error) {
-                    status.style.color = "#dc2626";
-                    status.innerText = "Error: " + (data.error || res.statusText);
-                } else {
-                    status.style.color = "#059669";
+                // 1. TYPED PDF -> Use PyMuPDF backend (keeps equations & lines clean!)
+                if (sampleTyped > 0) {
+                    status.innerText = `Indexing ${totalPages} typed pages...`;
+                    const formData = new FormData();
+                    formData.append("pdf_file", file);
+
+                    const res = await fetch("/upload_pdf", { method: "POST", body: formData });
+                    const data = await res.json();
+                    if (!res.ok || data.error) throw new Error(data.error || res.statusText);
+
                     status.innerText = `✓ Saved & indexed ${data.added_chunks} sections`;
                     renderSources(data.sources);
                     fileInput.value = "";
+                    return;
                 }
+
+                // 2. SCANNED PDF -> Run OCR on user's device so Render never times out
+                if (!window.Tesseract) {
+                    throw new Error("OCR engine still loading, please click Upload again in 2 seconds.");
+                }
+
+                const worker = await window.Tesseract.createWorker("eng");
+                let batchPages = {};
+                let isFirstBatch = true;
+                let totalChunks = 0;
+
+                for (let p = 1; p <= totalPages; p++) {
+                    const pct = Math.round((p / totalPages) * 100);
+                    status.innerText = `Reading pages: ${p} / ${totalPages} (${pct}%)...`;
+
+                    const page = await pdf.getPage(p);
+                    const viewport = page.getViewport({ scale: 1.5 });
+                    const canvas = document.createElement("canvas");
+                    canvas.width = viewport.width;
+                    canvas.height = viewport.height;
+                    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+
+                    const { data: { text } } = await worker.recognize(canvas);
+                    if (text && text.trim()) {
+                        batchPages[p] = text.trim();
+                    }
+
+                    if (p % 10 === 0 || p === totalPages) {
+                        status.innerText = `Syncing pages 1–${p} to search engine...`;
+                        const res = await fetch("/index_text", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                filename: file.name,
+                                pages: batchPages,
+                                is_first_batch: isFirstBatch
+                            })
+                        });
+                        const data = await res.json();
+                        if (!res.ok || data.error) throw new Error(data.error || res.statusText);
+
+                        totalChunks = data.added_chunks;
+                        renderSources(data.sources);
+                        batchPages = {};
+                        isFirstBatch = false;
+                    }
+                }
+
+                await worker.terminate();
+                status.innerText = `✓ Saved & indexed ${totalPages} pages (${totalChunks} sections)`;
+                fileInput.value = "";
             } catch (err) {
                 status.style.color = "#dc2626";
                 status.innerText = "Upload failed: " + err.message;
-            } finally {
-                clearInterval(pollTimer);
             }
         }
 
