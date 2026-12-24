@@ -330,8 +330,11 @@
     }
 
     // 2. Configure PDF.js Worker
-const CDN_BASE = "https://cloudflare.com";
-pdfjsLib.GlobalWorkerOptions.workerSrc = CDN_BASE + "/pdf.worker.min.js";
+pdfjsLib.GlobalWorkerOptions.workerSrc = [
+  "https://",
+  "cloudflare.com",
+  "/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"
+].join("");
 
 
     window.addEventListener("DOMContentLoaded", refreshSources);
