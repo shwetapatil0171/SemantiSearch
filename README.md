@@ -1,28 +1,127 @@
 # SemantiSearch
 
-An offline semantic search engine built in C++17 using a custom K-Dimensional (K-D) Tree paired with a lightweight Python/Flask web interface for searching typed and scanned PDFs or notes by meaning.
+**An offline-capable semantic search engine for typed and scanned PDFs, engineered with a custom C++17 K-D Tree spatial index and a Python/Flask backend.**
 
-## Key Features
+SemantiSearch retrieves verbatim paragraphs, intact code blocks, and exact page numbers directly from local documents—eliminating generative AI hallucinations and external API dependencies.
 
-* **Custom C++17 Spatial Engine:** Implements recursive axis-splitting and bounding-hyperplane branch pruning from scratch (`kdtree.h`, `kdtree.cpp`, `main.cpp`).
-* **Offline Semantic Embeddings:** Converts notes and PDF sections into normalized 64-dimensional vectors using TF-IDF + TruncatedSVD (`scikit-learn`), requiring zero external APIs or GPUs.
-* **Typed, Scanned & Tabular PDF Support:** Extracts digital text and structured comparison tables via PyMuPDF (`fitz`), and runs parallel greyscale Tesseract OCR with live page-by-page progress tracking on scanned or handwritten documents.
-* **Topic-Aware Chunking & Smart Ranking:** Preserves complete C/Python code blocks and tables intact, strips repetitive headers/footers, boosts definitions for `"What is..."` queries, and prioritizes explanations over exam question lists.
-* **Clean, Distraction-Free Interface:** Top-first search bar, readable Calibri typography with keyword highlighting, expandable related matches, and a toggleable **Engine Stats** view showing C++ vector count and microsecond retrieval latency.
-* **Saved Document Library:** Persists uploaded PDFs and indexed notes locally (or on `/data` persistent storage), allowing direct PDF viewing and single-file removal.
+---
 
-## Project Structure
+## Key Capabilities
 
-* `kdtree.h` / `kdtree.cpp` — Core C++ K-D Tree spatial indexing, Euclidean distance, and Top-K pruning logic.
-* `main.cpp` — CLI retrieval binary (`semantisearch`) that reads `vectors.txt` and `query.txt` and outputs JSON matches with microsecond timing.
-* `benchmark.cpp` — Stress-test suite comparing K-D Tree retrieval against brute-force linear search across 50,000 vectors.
-* `app.py` — Flask server handling PDF/table extraction, parallel OCR, topic chunking, vectorization, and C++ subprocess execution.
-* `templates/index.html` — Responsive web UI for semantic search and document management.
-* `Dockerfile` — Container build setup compiling C++ binaries with `-O3` and serving Flask via Gunicorn.
+- **Zero-Hallucination Retrieval:** Extracts exact source paragraphs, definitions, and page citations without LLM fabrication.
+- **Custom C++17 Spatial Index:** Built from scratch with bounding-hyperplane branch pruning for low-latency multidimensional nearest-neighbor search.
+- **Parallel Greyscale OCR:** Processes scanned PDFs via PyMuPDF (`fitz`) and Tesseract OCR with real-time page-by-page progress tracking.
+- **Structure-Aware Chunking:** Preserves complete code blocks and comparison tables intact during document ingestion.
+- **Definition Boosting:** Weights core concept explanations higher in search rankings for study notes and technical manuals.
+- **Minimalist Search UI:** Single-card **Top Answer** interface with highlighted query keywords and toggleable **Engine Stats** (indexed vector count and microsecond query latency).
 
-## Quick Start
+---
 
-### 1. Compile the C++ Engine
+## System Architecture
+
+```text
+┌─────────────────────────────┐
+│  Typed / Scanned PDFs & MD  │
+└──────────────┬──────────────┘
+               ▼
+┌─────────────────────────────┐
+│  PyMuPDF + Parallel OCR     │  ◄── Greyscale conversion + live page progress
+└──────────────┬──────────────┘
+               ▼
+┌─────────────────────────────┐
+│  Structure-Aware Chunking   │  ◄── Preserves code blocks & tables
+└──────────────┬──────────────┘
+               ▼
+┌─────────────────────────────┐
+│  TF-IDF + 64D TruncatedSVD  │  ◄── L2-normalized dense embeddings
+└──────────────┬──────────────┘
+               ▼
+┌─────────────────────────────┐
+│  C++17 K-D Tree Engine      │  ◄── Bounding-hyperplane branch pruning
+└──────────────┬──────────────┘
+               ▼
+┌─────────────────────────────┐
+│  Flask Web UI (Port 7860)   │  ◄── Top Answer card + microsecond latency stats
+└─────────────────────────────┘
+```
+
+---
+
+## Technology Stack
+
+| Layer | Technologies | Purpose |
+| :--- | :--- | :--- |
+| **Spatial Search Core** | C++17 (`-O3`) | Custom K-D Tree construction, hyperplane pruning, & latency benchmarking |
+| **Vectorization & NLP** | `scikit-learn` | TF-IDF weighting, 64-dimensional TruncatedSVD, & L2 normalization |
+| **Document & OCR Pipeline** | PyMuPDF (`fitz`), Tesseract OCR | Fast text extraction and parallel greyscale OCR for scanned pages |
+| **Web Server & API** | Python, Flask, Gunicorn | Request routing, indexing orchestration, and production WSGI serving |
+| **Frontend Interface** | HTML5, CSS3, JavaScript | Single-card Top Answer view, keyword highlighting, & Engine Stats toggle |
+| **Deployment** | Docker (Render) | Reproducible containerized build with C++ compiler and Tesseract pre-installed |
+
+---
+
+## Repository Structure
+
+```text
+SemantiSearch/
+├── kdtree.h            # K-D Tree node structures and class interface
+├── kdtree.cpp          # Tree construction and bounding-hyperplane pruning logic
+├── main.cpp            # C++17 search engine CLI entry point
+├── benchmark.cpp       # Microsecond search latency benchmarking suite
+├── app.py              # Flask backend, OCR pipeline, chunking, & SVD embeddings
+├── templates/
+│   └── index.html      # Top Answer UI and Engine Stats dashboard
+├── requirements.txt    # Python dependencies
+├── Dockerfile          # Multi-stage/production container setup for Render
+└── README.md
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+* **C++ Compiler:** `g++` with C++17 support
+* **Python:** Version 3.9 or higher
+* **Tesseract OCR:** Installed and available on your system `PATH`
+
+### 1. Build the C++17 Search Engine
+Compile the core binary with `-O3` optimizations:
 ```bash
-g++ -O3 main.cpp kdtree.cpp -o semantisearch
-g++ -O3 benchmark.cpp kdtree.cpp -o benchmark
+g++ -std=c++17 -O3 main.cpp kdtree.cpp -o semantisearch
+```
+*(Optional)* Build and run the C++ performance benchmark:
+```bash
+g++ -std=c++17 -O3 benchmark.cpp kdtree.cpp -o benchmark && ./benchmark
+```
+
+### 2. Configure the Python Environment
+```bash
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### 3. Launch the Application
+Start the server on port `7860`:
+```bash
+python app.py
+```
+Access the web interface at `http://127.0.0.1:7860`.
+
+---
+
+## Containerized Deployment
+
+To build and run the full stack via Docker (configured for Render):
+
+```bash
+docker build -t semantisearch .
+docker run -p 7860:7860 semantisearch
+```
+
+---
+
+## License
+
+Distributed under the [MIT License](LICENSE).
