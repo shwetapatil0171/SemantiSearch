@@ -5,6 +5,7 @@ import gc
 import io
 import re
 import json
+import difflib
 import shutil
 import tempfile
 import threading
@@ -38,25 +39,41 @@ if not os.path.exists(NOTES_FILE) and os.path.exists("notes.txt"):
 
 vectorizer = None
 svd = None
+known_vocab = []
 index_lock = threading.Lock()
 ocr_progress = {"active": False, "done": 0, "total": 0}
 
-def normalize_words(text):
+def normalize_words(text, use_fuzzy=False):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
     text = (text.replace("liked list", "linked list")
                 .replace("progarm", "program")
                 .replace("elment", "element")
                 .replace("inverselapalce", "inverse laplace")
                 .replace("inverselaplace", "inverse laplace")
-                .replace("lapalce", "laplace"))
+                .replace("lapalce", "laplace")
+                .replace("kirchoff", "kirchhoff"))
     text = re.sub(r'\ba\s*/\s*d\b|\ba\s+d\b', 'ad adc analog to digital', text)
     text = re.sub(r'\bd\s*/\s*a\b|\bd\s+a\b', 'da dac digital to analog', text)
     if any(tok in text for tok in ("#include", "int main", "void ", "struct ", "malloc(")):
         text += " code program implementation c program"
-    return re.sub(r'(ing|ed|es|e|s)\b', '', text)
+
+    stemmed = re.sub(r'(ing|ed|es|e|s)\b', '', text)
+
+    if use_fuzzy and known_vocab:
+        tokens = re.findall(r'[a-z0-9]+', stemmed)
+        corrected = []
+        for tok in tokens:
+            if len(tok) >= 4 and tok not in known_vocab:
+                matches = difflib.get_close_matches(tok, known_vocab, n=1, cutoff=0.78)
+                corrected.append(matches[0] if matches else tok)
+            else:
+                corrected.append(tok)
+        return " ".join(corrected)
+
+    return stemmed
 
 def rebuild_vectors():
-    global vectorizer, svd
+    global vectorizer, svd, known_vocab
     with index_lock:
         if not os.path.exists(NOTES_FILE):
             with open(NOTES_FILE, "w", encoding="utf-8") as f:
@@ -76,15 +93,22 @@ def rebuild_vectors():
             with open(NOTES_FILE, "w", encoding="utf-8") as f:
                 f.write(notes[0])
 
-        clean_notes = [normalize_words(n) for n in notes]
+        clean_notes = [normalize_words(n, use_fuzzy=False) for n in notes]
 
-        vectorizer = TfidfVectorizer(
-            stop_words="english",
-            max_features=2500,
-            ngram_range=(1, 2),
-            sublinear_tf=True
-        )
-        tfidf_matrix = vectorizer.fit_transform(clean_notes)
+        try:
+            vectorizer = TfidfVectorizer(
+                stop_words="english",
+                max_features=2500,
+                ngram_range=(1, 2),
+                sublinear_tf=True
+            )
+            tfidf_matrix = vectorizer.fit_transform(clean_notes)
+        except ValueError:
+            # Fallback if documents only contain stopwords/symbols
+            vectorizer = TfidfVectorizer(token_pattern=r'(?u)\b\w+\b', max_features=2500)
+            tfidf_matrix = vectorizer.fit_transform([c if c.strip() else "document note" for c in clean_notes])
+
+        known_vocab = [w for w in vectorizer.vocabulary_.keys() if " " not in w and len(w) >= 4]
 
         n_components = min(64, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
         if n_components >= 2:
@@ -296,12 +320,15 @@ def delete_source():
 
 @app.route("/search", methods=["POST"])
 def search():
-    query = request.json.get("query", "").strip()
+    query = (request.get_json(silent=True) or {}).get("query", "").strip()
     if not query:
         return jsonify({"error": "Empty query"})
 
     with index_lock:
-        clean_query = normalize_words(query)
+        if vectorizer is None:
+            rebuild_vectors()
+
+        clean_query = normalize_words(query, use_fuzzy=True)
         q_tfidf = vectorizer.transform([clean_query])
         if svd is not None:
             q_vec = normalize(svd.transform(q_tfidf))[0]
@@ -314,10 +341,17 @@ def search():
         result = subprocess.run([CPP_BINARY], cwd=DATA_DIR, capture_output=True, text=True)
 
     try:
-        parsed = json.loads(result.stdout.strip())
-        q_lower = query.lower()
+        raw_out = result.stdout.strip()
+        if not raw_out:
+            return jsonify({"error": f"Search engine returned empty output (code {result.returncode})"})
+
+        parsed = json.loads(raw_out)
+        if "error" in parsed:
+            return jsonify(parsed)
+
+        q_lower = clean_query.lower()
         wants_questions = any(w in q_lower for w in ("question bank", "exam", "marks", "btl", "q.1", "q.2"))
-        is_definition_query = any(q_lower.startswith(p) for p in ("what is", "what are", "define", "explain", "introduction"))
+        is_definition_query = any(query.lower().startswith(p) for p in ("what is", "what are", "define", "explain", "introduction"))
 
         unique_matches = []
         seen_texts = set()
@@ -357,8 +391,8 @@ def search():
 
         parsed["matches"] = unique_matches
         return jsonify(parsed)
-    except Exception:
-        return jsonify({"error": "Engine parse error", "raw": result.stdout})
+    except Exception as e:
+        return jsonify({"error": f"Engine parse error: {str(e)}"})
 
 @app.route("/add_note", methods=["POST"])
 def add_note():
