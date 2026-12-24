@@ -4,6 +4,7 @@
 #include <chrono>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include "kdtree.h"
 
 using namespace std;
@@ -19,13 +20,20 @@ string replaceAll(string str, const string& from, const string& to) {
 
 string escapeJson(const string& s) {
     string out;
-    for (char c : s) {
+    out.reserve(s.size() + 16);
+    for (unsigned char c : s) {
         if (c == '"') out += "\\\"";
         else if (c == '\\') out += "\\\\";
         else if (c == '\n') out += "\\n";
         else if (c == '\r') continue;
         else if (c == '\t') out += "\\t";
-        else out += c;
+        else if (c < 0x20) {
+            char buf[8];
+            snprintf(buf, sizeof(buf), "\\u%04x", c);
+            out += buf;
+        } else {
+            out += static_cast<char>(c);
+        }
     }
     return out;
 }
@@ -75,14 +83,19 @@ int main() {
     }
     qFile.close();
 
+    if (query.numbers.empty() || root == nullptr) {
+        deleteTree(root);
+        cout << "{\"indexed\": " << count << ",\"dims\": 0,\"build_us\": " << buildUs << ",\"search_us\": 0,\"matches\": []}";
+        return 0;
+    }
+
     vector<pair<double, Node*>> topMatches;
 
     auto searchStart = chrono::high_resolution_clock::now();
-    topKSearch(root, query, 3, topMatches);
+    topKSearch(root, query, 5, topMatches);
     auto searchStop = chrono::high_resolution_clock::now();
     auto searchUs = chrono::duration_cast<chrono::microseconds>(searchStop - searchStart).count();
 
-    // Emit structured JSON for the UI cards
     cout << "{";
     cout << "\"indexed\": " << count << ",";
     cout << "\"dims\": " << query.numbers.size() << ",";
@@ -107,8 +120,6 @@ int main() {
 
     cout << "]}";
 
-    // Free all heap memory cleanly
     deleteTree(root);
     return 0;
 }
-
