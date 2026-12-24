@@ -1,13 +1,14 @@
+import os
+os.environ["OMP_THREAD_LIMIT"] = "1"
+
 import gc
 import io
-import os
 import re
 import json
 import shutil
 import tempfile
 import threading
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 import fitz  # PyMuPDF
 import pytesseract
 from PIL import Image
@@ -17,6 +18,8 @@ from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import normalize
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25 MB max limit
+
 CPP_BINARY = os.path.abspath(".\\semantisearch.exe" if os.name == "nt" else "./semantisearch")
 
 if os.path.isdir("/data") and os.access("/data", os.W_OK):
@@ -38,6 +41,7 @@ svd = None
 index_lock = threading.Lock()
 ocr_progress = {"active": False, "done": 0, "total": 0}
 
+
 def normalize_words(text):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
     text = text.replace("liked list", "linked list").replace("progarm", "program").replace("elment", "element")
@@ -46,6 +50,7 @@ def normalize_words(text):
     if any(tok in text for tok in ("#include", "int main", "void ", "struct ", "malloc(")):
         text += " code program implementation c program"
     return re.sub(r'(ing|ed|es|e|s)\b', '', text)
+
 
 def rebuild_vectors():
     global vectorizer, svd
@@ -97,6 +102,7 @@ def rebuild_vectors():
     gc.collect()
     return count
 
+
 def get_indexed_sources():
     if not os.path.exists(NOTES_FILE):
         return []
@@ -116,8 +122,10 @@ def get_indexed_sources():
 
     return [{"name": k, "chunks": v, "has_pdf": False} for k, v in sources.items()]
 
+
 def extract_page_structured(page):
     return page.get_text("text").strip()
+
 
 def clean_pdf_lines(raw_lines):
     noise_patterns = [
@@ -174,6 +182,7 @@ def clean_pdf_lines(raw_lines):
 
     return merged
 
+
 def make_chunks_from_pages(clean_filename, page_texts_dict):
     all_lines = []
     for page_num in sorted(page_texts_dict.keys()):
@@ -214,28 +223,24 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
         chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
     return chunks
 
-def ocr_single_image(page_data):
-    global ocr_progress
-    page_num, png_bytes = page_data
-    img = Image.open(io.BytesIO(png_bytes))
-    text = pytesseract.image_to_string(img, config="--oem 1 --psm 6")
-    img.close()
-    ocr_progress["done"] += 1
-    return page_num, text
 
 rebuild_vectors()
+
 
 @app.route("/")
 def home():
     return render_template("index.html")
 
+
 @app.route("/sources", methods=["GET"])
 def sources():
     return jsonify({"sources": get_indexed_sources()})
 
+
 @app.route("/upload_progress", methods=["GET"])
 def upload_progress():
     return jsonify(ocr_progress)
+
 
 @app.route("/delete_source", methods=["POST"])
 def delete_source():
@@ -253,6 +258,7 @@ def delete_source():
 
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
+
 
 @app.route("/search", methods=["POST"])
 def search():
@@ -320,6 +326,7 @@ def search():
     except Exception:
         return jsonify({"error": "Engine parse error", "raw": result.stdout})
 
+
 @app.route("/add_note", methods=["POST"])
 def add_note():
     new_note = request.json.get("note", "").strip()
@@ -331,6 +338,7 @@ def add_note():
         count = rebuild_vectors()
         return jsonify({"status": "added", "total": count, "sources": get_indexed_sources()})
     return jsonify({"error": "Empty note"})
+
 
 @app.route("/load_sample", methods=["POST"])
 def load_sample():
@@ -346,9 +354,53 @@ def load_sample():
     count = rebuild_vectors()
     return jsonify({"total": count, "sources": get_indexed_sources()})
 
+
+@app.route("/index_text", methods=["POST"])
+def index_text():
+    try:
+        data = request.get_json(silent=True) or {}
+        raw_filename = data.get("filename", "Uploaded_Notes.pdf")
+        pages_dict = data.get("pages", {})
+        is_first_batch = data.get("is_first_batch", True)
+
+        if not pages_dict:
+            return jsonify({"error": "No extracted text received"}), 400
+
+        clean_filename = re.sub(r'[^A-Za-z0-9._-]', '_', raw_filename)
+        page_texts_int = {int(k): str(v) for k, v in pages_dict.items() if str(v).strip()}
+
+        chunks = make_chunks_from_pages(clean_filename, page_texts_int)
+        if not chunks:
+            return jsonify({"error": "No readable text found in pages"}), 400
+
+        prefix = f"[{clean_filename}]"
+        with index_lock:
+            existing = []
+            if os.path.exists(NOTES_FILE):
+                with open(NOTES_FILE, "r", encoding="utf-8") as f:
+                    if is_first_batch:
+                        existing = [l.strip() for l in f if l.strip() and not l.strip().startswith(prefix)]
+                    else:
+                        existing = [l.strip() for l in f if l.strip()]
+
+            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+                f.write("\n".join(existing + chunks))
+
+        total_count = rebuild_vectors()
+        return jsonify({
+            "added_chunks": len(chunks),
+            "total": total_count,
+            "sources": get_indexed_sources()
+        })
+    except Exception as e:
+        gc.collect()
+        return jsonify({"error": f"Indexing failed: {str(e)}"}), 500
+
+
 @app.route("/upload_pdf", methods=["POST"])
 def upload_pdf():
     global ocr_progress
+    temp_pdf_path = None
     try:
         if "pdf_file" not in request.files:
             return jsonify({"error": "No file uploaded"}), 400
@@ -358,13 +410,12 @@ def upload_pdf():
             return jsonify({"error": "Please upload a valid .pdf file"}), 400
 
         clean_filename = re.sub(r'[^A-Za-z0-9._-]', '_', file.filename)
-        pdf_bytes = file.read()
-        if not pdf_bytes:
-            return jsonify({"error": "Uploaded PDF file is empty"}), 400
+        fd, temp_pdf_path = tempfile.mkstemp(suffix=".pdf", dir=DATA_DIR)
+        os.close(fd)
+        file.save(temp_pdf_path)
 
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        doc = fitz.open(temp_pdf_path)
         total_pages = len(doc)
-
         ocr_progress = {"active": True, "done": 0, "total": total_pages}
         final_page_texts = {}
         scanned_page_nums = []
@@ -380,25 +431,20 @@ def upload_pdf():
             ocr_progress["done"] = page_num
 
         is_scanned_pdf = (text_pages_count / max(total_pages, 1)) < 0.20
-
         if is_scanned_pdf and scanned_page_nums:
             ocr_progress = {"active": True, "done": 0, "total": len(scanned_page_nums)}
-            batch_size = 6
-            for i in range(0, len(scanned_page_nums), batch_size):
-                batch_nums = scanned_page_nums[i:i + batch_size]
-                img_tasks = []
-                for pnum in batch_nums:
-                    pix = doc[pnum - 1].get_pixmap(dpi=110, colorspace=fitz.csGRAY)
-                    img_tasks.append((pnum, pix.tobytes("png")))
-
-                with ThreadPoolExecutor(max_workers=2) as executor:
-                    for pnum, ocr_text in executor.map(ocr_single_image, img_tasks):
-                        if ocr_text.strip():
-                            final_page_texts[pnum] = ocr_text
+            for pnum in scanned_page_nums:
+                pix = doc[pnum - 1].get_pixmap(dpi=95, colorspace=fitz.csGRAY)
+                img = Image.open(io.BytesIO(pix.tobytes("png")))
+                del pix
+                ocr_text = pytesseract.image_to_string(img, config="--oem 1 --psm 6 -c tessedit_do_invert=0")
+                img.close()
+                if ocr_text.strip():
+                    final_page_texts[pnum] = ocr_text
+                ocr_progress["done"] += 1
                 gc.collect()
 
         doc.close()
-        del pdf_bytes
         gc.collect()
         ocr_progress["active"] = False
 
@@ -416,7 +462,6 @@ def upload_pdf():
                 f.write("\n".join(existing + chunks))
 
         total_count = rebuild_vectors()
-
         return jsonify({
             "added_chunks": len(chunks),
             "total": total_count,
@@ -426,6 +471,10 @@ def upload_pdf():
         ocr_progress["active"] = False
         gc.collect()
         return jsonify({"error": f"PDF processing failed: {str(e)}"}), 500
+    finally:
+        if temp_pdf_path and os.path.exists(temp_pdf_path):
+            os.remove(temp_pdf_path)
+
 
 @app.route("/clear", methods=["POST"])
 def clear_notes():
@@ -434,6 +483,7 @@ def clear_notes():
             f.write("[System_Guide]~NL~Vault cleared! Upload a PDF or load Sample DSA Notes to begin.")
     total_count = rebuild_vectors()
     return jsonify({"total": total_count, "sources": get_indexed_sources()})
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=7860, debug=False)
