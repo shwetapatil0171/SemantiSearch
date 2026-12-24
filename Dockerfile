@@ -1,5 +1,9 @@
 FROM python:3.11-slim
 
+ENV OMP_THREAD_LIMIT=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
     tesseract-ocr \
@@ -15,4 +19,4 @@ RUN g++ -O3 main.cpp kdtree.cpp -o semantisearch
 
 EXPOSE 7860
 
-CMD ["gunicorn", "--bind", "0.0.0.0:7860", "--workers", "1", "--threads", "4", "--timeout", "300", "--max-requests", "50", "app:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:7860", "--workers", "1", "--threads", "2", "--timeout", "300", "app:app"]
