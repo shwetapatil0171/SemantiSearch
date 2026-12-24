@@ -17,11 +17,12 @@ double getDistance(const VectorPoint& p1, const VectorPoint& p2) {
 }
 
 Node* insert(Node* root, VectorPoint pt, int depth) {
+    if (pt.numbers.empty()) return root;
     if (root == nullptr) {
         return new Node(pt);
     }
 
-    int axis = depth % pt.numbers.size();
+    int axis = depth % static_cast<int>(pt.numbers.size());
 
     if (pt.numbers[axis] < root->point.numbers[axis]) {
         root->left = insert(root->left, pt, depth + 1);
@@ -33,22 +34,22 @@ Node* insert(Node* root, VectorPoint pt, int depth) {
 }
 
 void topKSearch(Node* root, const VectorPoint& target, int kResults, vector<pair<double, Node*>>& bestList, int depth) {
-    if (root == nullptr) return;
+    if (root == nullptr || target.numbers.empty()) return;
 
     double d = getDistance(root->point, target);
     bestList.push_back({d, root});
     sort(bestList.begin(), bestList.end());
-    if (bestList.size() > (size_t)kResults) {
+    if (bestList.size() > static_cast<size_t>(kResults)) {
         bestList.pop_back();
     }
 
-    int axis = depth % target.numbers.size();
+    int axis = depth % static_cast<int>(target.numbers.size());
     Node* nearBranch = (target.numbers[axis] < root->point.numbers[axis]) ? root->left : root->right;
     Node* farBranch  = (target.numbers[axis] < root->point.numbers[axis]) ? root->right : root->left;
 
     topKSearch(nearBranch, target, kResults, bestList, depth + 1);
 
-    double worstBestDist = (bestList.size() < (size_t)kResults) ? 1e9 : bestList.back().first;
+    double worstBestDist = (bestList.size() < static_cast<size_t>(kResults)) ? 1e9 : bestList.back().first;
     if (abs(target.numbers[axis] - root->point.numbers[axis]) < worstBestDist) {
         topKSearch(farBranch, target, kResults, bestList, depth + 1);
     }
@@ -74,6 +75,3 @@ VectorPoint linearSearch(const vector<VectorPoint>& points, const VectorPoint& t
     }
     return bestPoint;
 }
-
-
-
