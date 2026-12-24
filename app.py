@@ -13,9 +13,9 @@ import difflib
 
 import fitz
 import pytesseract
+
 from PIL import Image
 from flask import Flask, render_template, request, jsonify
-
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import normalize
@@ -31,7 +31,9 @@ CPP_BINARY = os.path.abspath(
 if os.path.isdir("/data") and os.access("/data", os.W_OK):
     DATA_DIR = "/data"
 else:
-    DATA_DIR = os.path.join(tempfile.gettempdir(), "semantisearch_data")
+    DATA_DIR = os.path.join(
+        tempfile.gettempdir(), "semantisearch_data"
+    )
 
 os.makedirs(DATA_DIR, exist_ok=True)
 
@@ -41,6 +43,7 @@ QUERY_FILE = os.path.join(DATA_DIR, "query.txt")
 
 if not os.path.exists(NOTES_FILE) and os.path.exists("notes.txt"):
     shutil.copyfile("notes.txt", NOTES_FILE)
+
 
 vectorizer = None
 svd = None
@@ -54,99 +57,88 @@ ocr_progress = {
 }
 
 
-# --------------------------------------------------
+# =========================================================
 # TEXT NORMALIZATION
-# --------------------------------------------------
+# =========================================================
 
 def normalize_words(text, vocabulary=None):
-    text = str(text).lower()
 
-    text = (
-        text.replace("~nl~", " ")
-            .replace("~sp~", " ")
-            .replace("\ufeff", " ")
-    )
+    text = text.lower()
+    text = text.replace("~nl~", " ")
+    text = text.replace("~sp~", " ")
 
     replacements = {
         "liked list": "linked list",
-        "likned list": "linked list",
         "progarm": "program",
         "elment": "element",
         "inverselapalce": "inverse laplace",
         "inverselaplace": "inverse laplace",
-        "inverselaplace": "inverse laplace",
         "lapalce": "laplace",
-        "kirchoff": "kirchhoff",
-        "kirchoffs": "kirchhoffs",
-        "diffrential": "differential",
-        "differntial": "differential",
-        "fouriertransfrom": "fourier transform",
-        "fouriertransform": "fourier transform",
-        "datastructures": "data structures",
-        "linkedlist": "linked list",
-        "binarytree": "binary tree",
-        "stackqueue": "stack queue",
+        "kirchoff": "kirchhoff"
     }
 
-    for wrong, correct in replacements.items():
-        text = text.replace(wrong, correct)
+    for old, new in replacements.items():
+        text = text.replace(old, new)
 
+    # Handle common concatenated mathematical queries.
     text = re.sub(
-        r'\ba\s*/\s*d\b|\ba\s+d\b',
-        'ad adc analog to digital',
+        r"inverselaplace",
+        "inverse laplace",
         text
     )
 
     text = re.sub(
-        r'\bd\s*/\s*a\b|\bd\s+a\b',
-        'da dac digital to analog',
+        r"\ba\s*/\s*d\b|\ba\s+d\b",
+        "ad adc analog to digital",
         text
     )
 
-    # Preserve programming-related context.
+    text = re.sub(
+        r"\bd\s*/\s*a\b|\bd\s+a\b",
+        "da dac digital to analog",
+        text
+    )
+
+    # Add coding context for programming queries.
     if any(tok in text for tok in (
-        "#include", "int main", "void ",
-        "struct ", "malloc(", "printf("
+        "#include",
+        "int main",
+        "void ",
+        "struct ",
+        "malloc("
     )):
-        text += " code program implementation c programming"
+        text += " code program implementation c program"
 
-    # Optional fuzzy correction against the fitted vocabulary.
+    # Optional fuzzy vocabulary correction.
     if vocabulary:
+        words = text.split()
         corrected = []
 
-        for word in text.split():
-            if word in vocabulary or len(word) < 5:
-                corrected.append(word)
-                continue
+        for word in words:
+            if len(word) >= 5 and word not in vocabulary:
+                matches = difflib.get_close_matches(
+                    word,
+                    vocabulary,
+                    n=1,
+                    cutoff=0.82
+                )
 
-            matches = difflib.get_close_matches(
-                word,
-                vocabulary,
-                n=1,
-                cutoff=0.84
-            )
+                if matches:
+                    word = matches[0]
 
-            corrected.append(matches[0] if matches else word)
+            corrected.append(word)
 
         text = " ".join(corrected)
 
-    # Remove common suffixes without damaging short words.
-    words = []
-
-    for word in text.split():
-        if len(word) > 5:
-            word = re.sub(r'(ing|ed|es|e|s)$', '', word)
-
-        words.append(word)
-
-    return " ".join(words)
+    return re.sub(r"(ing|ed|es|e|s)\b", "", text)
 
 
-# --------------------------------------------------
+# =========================================================
 # VECTOR INDEX
-# --------------------------------------------------
+# =========================================================
 
 def rebuild_vectors():
+
     global vectorizer, svd
 
     with index_lock:
@@ -159,6 +151,7 @@ def rebuild_vectors():
                 )
 
         with open(NOTES_FILE, "r", encoding="utf-8") as f:
+
             seen = set()
             notes = []
 
@@ -171,20 +164,25 @@ def rebuild_vectors():
 
         if not notes:
             notes = [
-                "[System_Guide]~NL~Vault is empty. "
-                "Upload a PDF or add a note."
+                "[System_Guide]~NL~Vault is empty! "
+                "Upload a PDF or add a note to begin."
             ]
 
             with open(NOTES_FILE, "w", encoding="utf-8") as f:
                 f.write(notes[0])
 
-        clean_notes = [normalize_words(n) for n in notes]
-
-        # Prevent empty vocabulary errors.
         clean_notes = [
-            text if text.strip() else "document content"
-            for text in clean_notes
+            normalize_words(n) for n in notes
         ]
+
+        # Prevent empty-vocabulary errors.
+        safe_notes = []
+
+        for note in clean_notes:
+            if not note.strip():
+                note = "searchable document content"
+
+            safe_notes.append(note)
 
         vectorizer = TfidfVectorizer(
             stop_words="english",
@@ -195,33 +193,31 @@ def rebuild_vectors():
         )
 
         try:
-            tfidf_matrix = vectorizer.fit_transform(clean_notes)
+            tfidf_matrix = vectorizer.fit_transform(safe_notes)
 
         except ValueError:
-            # Fallback for symbol-only or stopword-only documents.
-            clean_notes = [
-                text + " searchable document content"
-                for text in clean_notes
+            safe_notes = [
+                note + " searchable document content"
+                for note in safe_notes
             ]
 
             vectorizer = TfidfVectorizer(
+                stop_words="english",
                 max_features=2500,
                 ngram_range=(1, 2),
-                sublinear_tf=True,
-                token_pattern=r"(?u)\b\w+\b"
+                sublinear_tf=True
             )
 
-            tfidf_matrix = vectorizer.fit_transform(clean_notes)
-
-        rows, cols = tfidf_matrix.shape
+            tfidf_matrix = vectorizer.fit_transform(safe_notes)
 
         n_components = min(
             64,
-            rows - 1,
-            cols - 1
+            tfidf_matrix.shape[0] - 1,
+            tfidf_matrix.shape[1] - 1
         )
 
         if n_components >= 2:
+
             svd = TruncatedSVD(
                 n_components=n_components,
                 random_state=42
@@ -232,17 +228,18 @@ def rebuild_vectors():
             )
 
         else:
+
             svd = None
-            embeddings = normalize(tfidf_matrix.toarray())
+
+            embeddings = normalize(
+                tfidf_matrix.toarray()
+            )
 
         with open(VECTORS_FILE, "w", encoding="utf-8") as f:
 
             for note, vec in zip(notes, embeddings):
 
-                safe_label = (
-                    note.replace(" ", "~SP~")
-                        .replace("\n", "~NL~")
-                )
+                safe_label = note.replace(" ", "~SP~")
 
                 vec_str = " ".join(
                     f"{val:.6f}" for val in vec
@@ -257,9 +254,9 @@ def rebuild_vectors():
     return count
 
 
-# --------------------------------------------------
+# =========================================================
 # SOURCE MANAGEMENT
-# --------------------------------------------------
+# =========================================================
 
 def get_indexed_sources():
 
@@ -291,39 +288,47 @@ def get_indexed_sources():
 
     return [
         {
-            "name": name,
-            "chunks": count,
+            "name": k,
+            "chunks": v,
             "has_pdf": False
         }
-        for name, count in sources.items()
+        for k, v in sources.items()
     ]
 
 
-# --------------------------------------------------
-# PDF TEXT EXTRACTION
-# --------------------------------------------------
+# =========================================================
+# MATHEMATICAL CHARACTER CLEANUP
+# =========================================================
 
 def fix_math_chars(txt):
 
     replacements = {
+
         "\uf03d": "=",
         "\uf02d": "-",
         "\uf02b": "+",
+
         "\uf028": "(",
         "\uf029": ")",
+
         "\uf0e6": "(",
         "\uf0e7": "(",
         "\uf0e8": "(",
+
         "\uf0f6": ")",
         "\uf0f7": ")",
         "\uf0f8": ")",
+
         "\uf0b4": "×",
         "\uf0b8": "÷",
         "\uf05c": "∴",
-        "\u2212": "-",
-        "\u2044": "/",
-        "\u00d7": "×",
-        "\u00f7": "÷",
+
+        "\uf0a3": "≤",
+        "\uf0b3": "≥",
+        "\uf0b9": "≠",
+
+        "\uf0a5": "∞",
+        "\uf0b7": "·"
     }
 
     for old, new in replacements.items():
@@ -332,117 +337,153 @@ def fix_math_chars(txt):
     return txt
 
 
+# =========================================================
+# IMPROVED PDF EXTRACTION
+# =========================================================
+
 def extract_page_structured(page):
+    """
+    Extract text using PyMuPDF's block, line and span information.
 
-    words = page.get_text("words")
+    Preserves:
+    - Paragraph separation
+    - Text line structure
+    - Horizontal spacing
+    - Superscript information where available
+    - Subscript information where detectable
+    - Mathematical symbols where PDF encoding permits
+    """
 
-    if not words:
-        return fix_math_chars(
-            page.get_text("text").strip()
-        )
+    data = page.get_text("dict", sort=True)
 
-    rows = []
+    output_blocks = []
 
-    sorted_words = sorted(
-        words,
-        key=lambda item: (
-            round(item[1] / 6),
-            item[0]
-        )
-    )
+    for block in data.get("blocks", []):
 
-    for w in sorted_words:
-
-        x0, y0, x1, y1, text = (
-            w[0], w[1], w[2], w[3],
-            fix_math_chars(w[4])
-        )
-
-        if not text.strip():
+        if block.get("type", 0) != 0:
             continue
 
-        if all("\uf000" <= c <= "\uf0ff" for c in text):
-            continue
+        block_lines = []
 
-        yc = (y0 + y1) / 2.0
+        for line in block.get("lines", []):
 
-        placed = False
+            spans = line.get("spans", [])
 
-        for row in rows:
+            if not spans:
+                continue
 
-            if abs(yc - row["yc"]) <= 8.0:
+            line_bbox = line.get(
+                "bbox",
+                [0, 0, 0, 0]
+            )
 
-                row["items"].append(
-                    (x0, y0, x1, y1, text)
+            line_y = line_bbox[1]
+
+            valid_sizes = [
+                s.get("size", 10)
+                for s in spans
+                if s.get("text", "").strip()
+            ]
+
+            if not valid_sizes:
+                continue
+
+            normal_size = sorted(valid_sizes)[
+                len(valid_sizes) // 2
+            ]
+
+            parts = []
+            previous_x = None
+
+            for span in spans:
+
+                text = fix_math_chars(
+                    span.get("text", "")
                 )
 
-                row["yc"] = (
-                    row["yc"] * 0.7
-                    + yc * 0.3
-                )
+                text = text.replace("\u00a0", " ").strip()
 
-                placed = True
-                break
-
-        if not placed:
-
-            rows.append({
-                "yc": yc,
-                "items": [
-                    (x0, y0, x1, y1, text)
-                ]
-            })
-
-    rows.sort(key=lambda r: r["yc"])
-
-    output_lines = []
-
-    for row in rows:
-
-        items = sorted(
-            row["items"],
-            key=lambda it: (it[0], it[1])
-        )
-
-        line_parts = []
-
-        for idx, item in enumerate(items):
-
-            x0, y0, x1, y1, text = item
-
-            if idx > 0:
-
-                prev = items[idx - 1]
-
-                prev_x0, prev_y0 = prev[0], prev[1]
-
-                # Preserve stacked fraction-like layouts.
-                if (
-                    abs(x0 - prev_x0) < 12
-                    and abs(y0 - prev_y0) > 6
-                ):
-                    line_parts.append("/ " + text)
+                if not text:
                     continue
 
-            line_parts.append(text)
+                bbox = span.get(
+                    "bbox",
+                    [0, 0, 0, 0]
+                )
 
-        output_lines.append(" ".join(line_parts))
+                x0, y0, x1, y1 = bbox
 
-    return "\n".join(output_lines).strip()
+                size = span.get("size", normal_size)
+                flags = span.get("flags", 0)
+
+                # Preserve horizontal spacing.
+                if previous_x is not None:
+
+                    gap = x0 - previous_x
+
+                    if gap > max(2, normal_size * 0.18):
+                        parts.append(" ")
+
+                # Detect superscript using PyMuPDF font flags.
+                is_superscript = bool(flags & 1)
+
+                # Detect smaller text positioned lower.
+                is_subscript = (
+                    size < normal_size * 0.85
+                    and y0 > line_y + normal_size * 0.45
+                )
+
+                if is_superscript:
+
+                    parts.append(
+                        "^{" + text + "}"
+                    )
+
+                elif is_subscript:
+
+                    parts.append(
+                        "_{" + text + "}"
+                    )
+
+                else:
+
+                    parts.append(text)
+
+                previous_x = x1
+
+            extracted_line = "".join(parts).strip()
+
+            if extracted_line:
+                block_lines.append(extracted_line)
+
+        if block_lines:
+            output_blocks.append(
+                "\n".join(block_lines)
+            )
+
+    result = "\n\n".join(output_blocks)
+
+    return fix_math_chars(result).strip()
 
 
-# --------------------------------------------------
-# PDF CLEANING AND CHUNKING
-# --------------------------------------------------
+# =========================================================
+# PDF LINE CLEANING
+# =========================================================
 
 def clean_pdf_lines(raw_lines):
 
     noise_patterns = [
+
         r'^Data structures and Algorithms\s*$',
+
         r'^Applied Physics\s*\(.*\)\s*$',
+
         r'^Case Study on A\s*/?\s*D and D\s*/?\s*A Converters\s*$',
+
         r'^[SF]\.Y\.?\s*B\.?\s*Tech.*Page No\.\s*\d+.*$',
+
         r'^Page\s*\d+(\s*of\s*\d+)?$',
+
         r'^[\[\]⎡⎢⎣⎤⎥⎦\(\)\s]+$'
     ]
 
@@ -455,16 +496,19 @@ def clean_pdf_lines(raw_lines):
             continue
 
         if re.match(
-            r'^(\s{2,}|\t|#include|#define|void |int |char |'
-            r'float |bool |struct |typedef |if\s*\(|else|'
-            r'for\s*\(|while\s*\(|switch\s*\(|case |return |'
-            r'printf|scanf|\{|\})',
+            r'^(\s{2,}|\t|#include|#define|void |int |char |float |bool |struct |typedef |if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case |return |printf|scanf|\{|\})',
             line
         ):
+
             s = line.rstrip()
 
         else:
-            s = re.sub(r'\s+', ' ', line).strip()
+
+            s = re.sub(
+                r'\s+',
+                ' ',
+                line
+            ).strip()
 
         if not s:
             continue
@@ -480,11 +524,7 @@ def clean_pdf_lines(raw_lines):
     merged = []
 
     code_line_pat = re.compile(
-        r'^(#include|#define|void |int |char |float |bool |'
-        r'struct |typedef |if\s*\(|else|for\s*\(|while\s*\(|'
-        r'switch\s*\(|case |default:|return |printf|scanf|'
-        r'malloc|free|strcpy|//|/\*|\*|\{|\}|'
-        r'[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=|\())'
+        r'^(#include|#define|void |int |char |float |bool |struct |typedef |if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case |default:|return |printf|scanf|malloc|free|strcpy|//|/\*|\*|\{|\}|[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=|\())'
     )
 
     for line in filtered:
@@ -508,20 +548,17 @@ def clean_pdf_lines(raw_lines):
             and prev_trimmed.endswith(" |")
         )
 
-        is_code = bool(code_line_pat.match(trimmed))
+        is_code = bool(
+            code_line_pat.match(trimmed)
+        )
+
         prev_is_code = bool(
             code_line_pat.match(prev_trimmed)
         )
 
         is_heading = bool(
             re.match(
-                r'^(Unit\s+\d+|UNIT\s+[IVX]+|'
-                r'\d+(\.\d+)*[:\.\)]\s+|'
-                r'[A-Z]\.\s+|'
-                r'[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|'
-                r'Step\s+\d+|Case\s+[Ss]tudy\s+\d+|'
-                r'CREATE\s+[A-Z\s]+|Simple C Program|'
-                r'C Program|Question Bank)',
+                r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)*[:\.\)]\s+|[A-Z]\.\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|Step\s+\d+|Case\s+[Ss]tudy\s+\d+|CREATE\s+[A-Z\s]+|Simple C Program|C Program|Question Bank)',
                 trimmed
             )
         )
@@ -533,11 +570,19 @@ def clean_pdf_lines(raw_lines):
             )
         )
 
-        is_page_tag = trimmed.startswith("--- [Page ")
-        prev_is_page_tag = prev_trimmed.startswith("--- [Page ")
+        is_page_tag = trimmed.startswith(
+            "--- [Page "
+        )
+
+        prev_is_page_tag = prev_trimmed.startswith(
+            "--- [Page "
+        )
 
         prev_ends_sentence = bool(
-            re.search(r'[.!?:;\}]$', prev_trimmed)
+            re.search(
+                r'[.!?:;\}]$',
+                prev_trimmed
+            )
         )
 
         if (
@@ -551,13 +596,19 @@ def clean_pdf_lines(raw_lines):
             or prev_is_page_tag
             or prev_ends_sentence
         ):
+
             merged.append(line)
 
         else:
+
             merged[-1] = prev + " " + trimmed
 
     return merged
 
+
+# =========================================================
+# TEXT CHUNKING
+# =========================================================
 
 def make_chunks_from_pages(clean_filename, page_texts_dict):
 
@@ -582,10 +633,7 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
     brace_depth = 0
 
     topic_break_pat = re.compile(
-        r'^(Unit\s+\d+|UNIT\s+[IVX]+|'
-        r'\d+\.\d+[:\.\)]\s+|Simple C Program|'
-        r'C Program|Program\s*:|Code\s*:|'
-        r'Case\s+[Ss]tudy\s+\d+)',
+        r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+\.\d+[:\.\)]\s+|Simple C Program|C Program|Program\s*:|Code\s*:|Case\s+[Ss]tudy\s+\d+)',
         re.IGNORECASE
     )
 
@@ -662,30 +710,48 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
     return chunks
 
 
-# Build initial index.
+# =========================================================
+# INITIALIZE INDEX
+# =========================================================
+
 rebuild_vectors()
 
 
-# --------------------------------------------------
-# FLASK ROUTES
-# --------------------------------------------------
+# =========================================================
+# HOME
+# =========================================================
 
 @app.route("/")
 def home():
+
     return render_template("index.html")
 
 
+# =========================================================
+# SOURCES
+# =========================================================
+
 @app.route("/sources", methods=["GET"])
 def sources():
+
     return jsonify({
         "sources": get_indexed_sources()
     })
 
 
+# =========================================================
+# OCR PROGRESS
+# =========================================================
+
 @app.route("/upload_progress", methods=["GET"])
 def upload_progress():
+
     return jsonify(ocr_progress)
 
+
+# =========================================================
+# DELETE SOURCE
+# =========================================================
 
 @app.route("/delete_source", methods=["POST"])
 def delete_source():
@@ -705,18 +771,25 @@ def delete_source():
 
         if os.path.exists(NOTES_FILE):
 
-            with open(NOTES_FILE, "r", encoding="utf-8") as f:
+            with open(
+                NOTES_FILE,
+                "r",
+                encoding="utf-8"
+            ) as f:
 
                 kept = [
                     line.strip()
                     for line in f
-                    if (
-                        line.strip()
-                        and not line.strip().startswith(prefix)
-                    )
+                    if line.strip()
+                    and not line.strip().startswith(prefix)
                 ]
 
-            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+            with open(
+                NOTES_FILE,
+                "w",
+                encoding="utf-8"
+            ) as f:
+
                 f.write("\n".join(kept))
 
     total_count = rebuild_vectors()
@@ -727,16 +800,16 @@ def delete_source():
     })
 
 
-# --------------------------------------------------
+# =========================================================
 # SEARCH
-# --------------------------------------------------
+# =========================================================
 
 @app.route("/search", methods=["POST"])
 def search():
 
     data = request.get_json(silent=True) or {}
 
-    query = str(data.get("query", "")).strip()
+    query = data.get("query", "").strip()
 
     if not query:
         return jsonify({
@@ -747,23 +820,20 @@ def search():
 
         with index_lock:
 
-            if vectorizer is None:
-                return jsonify({
-                    "error": "Search index is not ready"
-                }), 503
-
-            vocabulary = set(
-                vectorizer.get_feature_names_out()
-            )
-
             clean_query = normalize_words(
                 query,
-                vocabulary
+                set(vectorizer.get_feature_names_out())
             )
 
             q_tfidf = vectorizer.transform([
                 clean_query
             ])
+
+            if q_tfidf.nnz == 0:
+
+                return jsonify({
+                    "error": "No matching terms found. Try different keywords."
+                }), 200
 
             if svd is not None:
 
@@ -777,16 +847,11 @@ def search():
                     q_tfidf.toarray()
                 )[0]
 
-            if not q_vec.any():
-
-                return jsonify({
-                    "error": (
-                        "No searchable terms found. "
-                        "Try using different keywords."
-                    )
-                }), 400
-
-            with open(QUERY_FILE, "w", encoding="utf-8") as f:
+            with open(
+                QUERY_FILE,
+                "w",
+                encoding="utf-8"
+            ) as f:
 
                 f.write(
                     " ".join(
@@ -806,23 +871,25 @@ def search():
         if result.returncode != 0:
 
             return jsonify({
-                "error": "Search engine failed",
-                "details": result.stderr[:500]
+                "error": "C++ search engine failed",
+                "details": result.stderr[:1000]
             }), 500
 
         if not result.stdout.strip():
 
             return jsonify({
-                "error": "Search engine returned no results"
+                "error": "C++ search engine returned empty output"
             }), 500
 
-        parsed = json.loads(result.stdout.strip())
+        parsed = json.loads(
+            result.stdout.strip()
+        )
 
         q_lower = query.lower()
 
         wants_questions = any(
-            word in q_lower
-            for word in (
+            w in q_lower
+            for w in (
                 "question bank",
                 "exam",
                 "marks",
@@ -833,8 +900,8 @@ def search():
         )
 
         is_definition_query = any(
-            q_lower.startswith(prefix)
-            for prefix in (
+            q_lower.startswith(p)
+            for p in (
                 "what is",
                 "what are",
                 "define",
@@ -846,46 +913,20 @@ def search():
         unique_matches = []
         seen_texts = set()
 
-        core_terms = [
-            word
-            for word in re.findall(
-                r'[a-z]{3,}',
-                q_lower
-            )
-            if word not in (
-                "code",
-                "complete",
-                "program",
-                "what",
-                "the",
-                "for",
-                "with",
-                "using",
-                "about",
-                "from",
-                "does",
-                "this",
-                "that"
-            )
-        ]
+        for m in parsed.get("matches", []):
 
-        for match in parsed.get("matches", []):
-
-            txt = match.get("text", "")
+            txt = m.get("text", "")
 
             if not txt or txt in seen_texts:
                 continue
 
             seen_texts.add(txt)
 
-            try:
-                score = float(match.get("score", 0))
-            except (TypeError, ValueError):
-                score = 0
+            score = m.get("score", 0)
 
-            low_txt = (
-                txt.lower()
-                   .replace("liked list", "linked list")
+            low_txt = txt.lower().replace(
+                "liked list",
+                "linked list"
             )
 
             is_qbank = (
@@ -895,7 +936,7 @@ def search():
                     and "Marks" in txt
                 )
                 or len(
-                    re.findall(r'\bQ\.\d+\b', txt)
+                    re.findall(r"\bQ\.\d+\b", txt)
                 ) >= 3
             )
 
@@ -911,8 +952,8 @@ def search():
                     score += 10
 
                 if any(
-                    keyword in low_txt
-                    for keyword in (
+                    k in low_txt
+                    for k in (
                         "introduction",
                         "definition",
                         "is a device",
@@ -923,21 +964,28 @@ def search():
                 ):
                     score += 8
 
-            if core_terms:
-
-                matched_terms = sum(
-                    1
-                    for term in core_terms
-                    if term in low_txt
+            core_terms = [
+                w for w in re.findall(
+                    r"[a-z]{3,}",
+                    q_lower
                 )
+                if w not in (
+                    "code",
+                    "complete",
+                    "program",
+                    "what",
+                    "the",
+                    "for",
+                    "with",
+                    "using"
+                )
+            ]
 
-                if matched_terms == len(core_terms):
-                    score += 12
-
-                elif matched_terms > 0:
-                    score += (
-                        6 * matched_terms / len(core_terms)
-                    )
+            if core_terms and all(
+                term in low_txt
+                for term in core_terms
+            ):
+                score += 12
 
             if (
                 "singly" in q_lower
@@ -946,22 +994,22 @@ def search():
             ):
                 score -= 12
 
-            match["_sort_score"] = score
+            m["_sort_score"] = score
 
-            unique_matches.append(match)
+            unique_matches.append(m)
 
         unique_matches.sort(
             key=lambda x: x["_sort_score"],
             reverse=True
         )
 
-        for idx, match in enumerate(
+        for idx, m in enumerate(
             unique_matches,
             start=1
         ):
 
-            match["rank"] = idx
-            match.pop("_sort_score", None)
+            m["rank"] = idx
+            m.pop("_sort_score", None)
 
         parsed["matches"] = unique_matches
 
@@ -970,68 +1018,68 @@ def search():
     except subprocess.TimeoutExpired:
 
         return jsonify({
-            "error": "Search timed out. Try a shorter query."
-        }), 504
+            "error": "Search timed out. Please try again."
+        }), 500
 
     except json.JSONDecodeError:
 
         return jsonify({
-            "error": "Invalid response from search engine"
+            "error": "Invalid response from C++ search engine"
         }), 500
 
     except Exception as e:
-
-        app.logger.exception("Search failed")
 
         return jsonify({
             "error": f"Search failed: {str(e)}"
         }), 500
 
 
-# --------------------------------------------------
-# MANUAL NOTES
-# --------------------------------------------------
+# =========================================================
+# ADD NOTE
+# =========================================================
 
 @app.route("/add_note", methods=["POST"])
 def add_note():
 
     data = request.get_json(silent=True) or {}
 
-    new_note = str(
-        data.get("note", "")
-    ).strip()
+    new_note = data.get("note", "").strip()
 
-    if not new_note:
+    if new_note:
+
+        formatted = new_note.replace(
+            "\n",
+            "~NL~"
+        )
+
+        with index_lock:
+
+            with open(
+                NOTES_FILE,
+                "a",
+                encoding="utf-8"
+            ) as f:
+
+                f.write(
+                    "\n[Manual_Note]~NL~" + formatted
+                )
+
+        count = rebuild_vectors()
 
         return jsonify({
-            "error": "Empty note"
-        }), 400
-
-    formatted = new_note.replace(
-        "\n",
-        "~NL~"
-    )
-
-    with index_lock:
-
-        with open(NOTES_FILE, "a", encoding="utf-8") as f:
-
-            f.write(
-                "\n[Manual_Note]~NL~" + formatted
-            )
-
-    count = rebuild_vectors()
+            "status": "added",
+            "total": count,
+            "sources": get_indexed_sources()
+        })
 
     return jsonify({
-        "status": "added",
-        "total": count,
-        "sources": get_indexed_sources()
-    })
+        "error": "Empty note"
+    }), 400
 
 
-# --------------------------------------------------
-# SAMPLE NOTES
-# --------------------------------------------------
+# =========================================================
+# LOAD SAMPLE
+# =========================================================
 
 @app.route("/load_sample", methods=["POST"])
 def load_sample():
@@ -1048,10 +1096,14 @@ def load_sample():
 
     with index_lock:
 
-        with open(NOTES_FILE, "a", encoding="utf-8") as f:
+        with open(
+            NOTES_FILE,
+            "a",
+            encoding="utf-8"
+        ) as f:
 
-            for sample in samples:
-                f.write("\n" + sample)
+            for s in samples:
+                f.write("\n" + s)
 
     count = rebuild_vectors()
 
@@ -1061,9 +1113,9 @@ def load_sample():
     })
 
 
-# --------------------------------------------------
-# BROWSER OCR TEXT INDEXING
-# --------------------------------------------------
+# =========================================================
+# INDEX OCR TEXT
+# =========================================================
 
 @app.route("/index_text", methods=["POST"])
 def index_text():
@@ -1091,8 +1143,8 @@ def index_text():
             }), 400
 
         clean_filename = re.sub(
-            r'[^A-Za-z0-9._-]',
-            '_',
+            r"[^A-Za-z0-9._-]",
+            "_",
             raw_filename
         )
 
@@ -1121,28 +1173,34 @@ def index_text():
 
             if os.path.exists(NOTES_FILE):
 
-                with open(NOTES_FILE, "r", encoding="utf-8") as f:
+                with open(
+                    NOTES_FILE,
+                    "r",
+                    encoding="utf-8"
+                ) as f:
 
                     if is_first_batch:
 
                         existing = [
-                            line.strip()
-                            for line in f
-                            if (
-                                line.strip()
-                                and not line.strip().startswith(prefix)
-                            )
+                            l.strip()
+                            for l in f
+                            if l.strip()
+                            and not l.strip().startswith(prefix)
                         ]
 
                     else:
 
                         existing = [
-                            line.strip()
-                            for line in f
-                            if line.strip()
+                            l.strip()
+                            for l in f
+                            if l.strip()
                         ]
 
-            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+            with open(
+                NOTES_FILE,
+                "w",
+                encoding="utf-8"
+            ) as f:
 
                 f.write(
                     "\n".join(existing + chunks)
@@ -1160,16 +1218,14 @@ def index_text():
 
         gc.collect()
 
-        app.logger.exception("Text indexing failed")
-
         return jsonify({
             "error": f"Indexing failed: {str(e)}"
         }), 500
 
 
-# --------------------------------------------------
-# DIRECT PDF UPLOAD
-# --------------------------------------------------
+# =========================================================
+# PDF UPLOAD
+# =========================================================
 
 @app.route("/upload_pdf", methods=["POST"])
 def upload_pdf():
@@ -1199,8 +1255,8 @@ def upload_pdf():
             }), 400
 
         clean_filename = re.sub(
-            r'[^A-Za-z0-9._-]',
-            '_',
+            r"[^A-Za-z0-9._-]",
+            "_",
             file.filename
         )
 
@@ -1224,10 +1280,12 @@ def upload_pdf():
         }
 
         final_page_texts = {}
+
         scanned_page_nums = []
 
         text_pages_count = 0
 
+        # First attempt normal text extraction.
         for page_num, page in enumerate(
             doc,
             start=1
@@ -1238,6 +1296,7 @@ def upload_pdf():
             if len(text) >= 40:
 
                 text_pages_count += 1
+
                 final_page_texts[page_num] = text
 
             else:
@@ -1250,6 +1309,7 @@ def upload_pdf():
             text_pages_count / max(total_pages, 1)
         ) < 0.20
 
+        # OCR scanned PDFs.
         if is_scanned_pdf and scanned_page_nums:
 
             ocr_progress = {
@@ -1275,10 +1335,7 @@ def upload_pdf():
 
                 ocr_text = pytesseract.image_to_string(
                     img,
-                    config=(
-                        "--oem 1 --psm 6 "
-                        "-c tessedit_do_invert=0"
-                    )
+                    config="--oem 1 --psm 6 -c tessedit_do_invert=0"
                 )
 
                 img.close()
@@ -1294,8 +1351,6 @@ def upload_pdf():
         doc.close()
         doc = None
 
-        gc.collect()
-
         ocr_progress["active"] = False
 
         chunks = make_chunks_from_pages(
@@ -1306,9 +1361,7 @@ def upload_pdf():
         if not chunks:
 
             return jsonify({
-                "error": (
-                    "Could not extract text or handwriting from PDF"
-                )
+                "error": "Could not extract text from PDF"
             }), 400
 
         prefix = f"[{clean_filename}]"
@@ -1319,18 +1372,24 @@ def upload_pdf():
 
             if os.path.exists(NOTES_FILE):
 
-                with open(NOTES_FILE, "r", encoding="utf-8") as f:
+                with open(
+                    NOTES_FILE,
+                    "r",
+                    encoding="utf-8"
+                ) as f:
 
                     existing = [
-                        line.strip()
-                        for line in f
-                        if (
-                            line.strip()
-                            and not line.strip().startswith(prefix)
-                        )
+                        l.strip()
+                        for l in f
+                        if l.strip()
+                        and not l.strip().startswith(prefix)
                     ]
 
-            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+            with open(
+                NOTES_FILE,
+                "w",
+                encoding="utf-8"
+            ) as f:
 
                 f.write(
                     "\n".join(existing + chunks)
@@ -1350,8 +1409,6 @@ def upload_pdf():
 
         gc.collect()
 
-        app.logger.exception("PDF processing failed")
-
         return jsonify({
             "error": f"PDF processing failed: {str(e)}"
         }), 500
@@ -1370,16 +1427,20 @@ def upload_pdf():
         gc.collect()
 
 
-# --------------------------------------------------
+# =========================================================
 # CLEAR VAULT
-# --------------------------------------------------
+# =========================================================
 
 @app.route("/clear", methods=["POST"])
 def clear_notes():
 
     with index_lock:
 
-        with open(NOTES_FILE, "w", encoding="utf-8") as f:
+        with open(
+            NOTES_FILE,
+            "w",
+            encoding="utf-8"
+        ) as f:
 
             f.write(
                 "[System_Guide]~NL~Vault cleared! "
@@ -1394,9 +1455,9 @@ def clear_notes():
     })
 
 
-# --------------------------------------------------
-# APPLICATION START
-# --------------------------------------------------
+# =========================================================
+# RUN APPLICATION
+# =========================================================
 
 if __name__ == "__main__":
 
