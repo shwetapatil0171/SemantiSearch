@@ -1,0 +1,16 @@
+{
+  "name": "SemantiSearch Exam Engine",
+  "short_name": "SemantiSearch",
+  "description": "Fast Semantic Search for Study Notes & Past Papers",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
