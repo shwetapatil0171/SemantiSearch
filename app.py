@@ -124,13 +124,49 @@ def get_indexed_sources():
 
     return [{"name": k, "chunks": v, "has_pdf": False} for k, v in sources.items()]
 
+def fix_math_chars(txt):
+    return (txt.replace("\uf03d", "=").replace("\uf02d", "-").replace("\uf02b", "+")
+               .replace("\uf028", "(").replace("\uf029", ")")
+               .replace("\uf0e6", "(").replace("\uf0e7", "(").replace("\uf0e8", "(")
+               .replace("\uf0f6", ")").replace("\uf0f7", ")").replace("\uf0f8", ")")
+               .replace("\uf0b4", "×").replace("\uf0b8", "÷").replace("\uf05c", "∴"))
+
 def extract_page_structured(page):
-    txt = page.get_text("text").strip()
-    return (txt.replace("\uf03d", "=")
-               .replace("\uf02d", "-")
-               .replace("\uf02b", "+")
-               .replace("\uf028", "(")
-               .replace("\uf029", ")"))
+    words = page.get_text("words")
+    if not words:
+        return fix_math_chars(page.get_text("text").strip())
+
+    rows = []
+    for w in sorted(words, key=lambda item: (round(item[1] / 6), item[0])):
+        x0, y0, x1, y1, text = w[0], w[1], w[2], w[3], fix_math_chars(w[4])
+        if not text.strip() or all("\uf000" <= c <= "\uf0ff" for c in text):
+            continue
+        yc = (y0 + y1) / 2.0
+        placed = False
+        for row in rows:
+            if abs(yc - row["yc"]) <= 13.0:
+                row["items"].append((x0, y0, x1, y1, text))
+                row["yc"] = (row["yc"] * 0.7) + (yc * 0.3)
+                placed = True
+                break
+        if not placed:
+            rows.append({"yc": yc, "items": [(x0, y0, x1, y1, text)]})
+
+    rows.sort(key=lambda r: r["yc"])
+    output_lines = []
+    for row in rows:
+        items = sorted(row["items"], key=lambda it: (it[0], it[1]))
+        line_parts = []
+        for idx, (x0, y0, x1, y1, text) in enumerate(items):
+            if idx > 0:
+                prev_x0, prev_y0, prev_x1, prev_y1, _ = items[idx - 1]
+                if abs(x0 - prev_x0) < 12 and (y0 - prev_y0) > 6:
+                    line_parts.append("/ " + text)
+                    continue
+            line_parts.append(text)
+        output_lines.append(" ".join(line_parts))
+
+    return "\n".join(output_lines).strip()
 
 def clean_pdf_lines(raw_lines):
     noise_patterns = [
@@ -180,7 +216,7 @@ def clean_pdf_lines(raw_lines):
         prev_is_page_tag = prev_trimmed.startswith("--- [Page ")
         prev_ends_sentence = bool(re.search(r'[.!?:;\}]$', prev_trimmed))
 
-        if is_table or prev_is_table or is_code or prev_is_code or is_heading or is_bullet or is_page_tag or prev_is_page_tag or prev_ends_sentence or len(trimmed) <= 15:
+        if is_table or prev_is_table or is_code or prev_is_code or is_heading or is_bullet or is_page_tag or prev_is_page_tag or prev_ends_sentence:
             merged.append(line)
         else:
             merged[-1] = prev + " " + trimmed
