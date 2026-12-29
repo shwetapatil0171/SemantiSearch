@@ -1,16 +1,33 @@
 {
-  "name": "SemantiSearch Exam Engine",
+  "id": "/",
+  "name": "SemantiSearch — Exam & Notes Search Engine",
   "short_name": "SemantiSearch",
-  "description": "Fast Semantic Search for Study Notes & Past Papers",
+  "description": "Sub-millisecond C++17 & AI semantic search engine for lecture notes, math PDFs, and past exam papers.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
   "theme_color": "#2563eb",
+  "categories": ["education", "productivity", "utilities"],
   "icons": [
     {
-      "src": "https://flaticon.com",
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
