@@ -249,16 +249,20 @@
         function isCodeLine(line) {
             const t = line.trim();
             if (!t) return false;
-            const kwRegex = new RegExp("^(#include|#define|using\\s+namespace|class\\s+|struct\\s+|enum\\s+|template\\s*<|public:|private:|protected:|virtual\\s+|static\\s+|const\\s+|void\\s+|int\\s+|char\\s+|float\\s+|double\\s+|bool\\s+|long\\s+|auto\\s+|string\\s+|std::|vector\\s*<|typedef\\s+|if\\s*\\(|else|for\\s*\\(|while\\s*\\(|switch\\s*\\(|case\\s+|default:|return\\b|printf\\s*\\(|scanf\\s*\\(|cout\\b|cin\\b|malloc\\s*\\(|free\\s*\\(|new\\s+|delete\\b|strcpy\\s*\\(|//|/\\*|\\*/|\\{|\\})");
-            const declRegex = new RegExp("^[A-Za-z_]\\w*\\s*[\\*&]?\\s+[A-Za-z_]\\w*\\s*(;|=|\\(|\\[)");
-            const callRegex = new RegExp("^[A-Za-z_]\\w*\\s*(\\[.*\\]|\\->|\\.|=|\\()");
+            // Never treat normal multi-word English prose sentences as code
+            if (/\b(the|this|that|which|where|when|into|between|from|with|are|was|were|have|has|can|will|would|should|because|therefore|hence|according|called|known|used|shown|given|above|below)\b/i.test(t) && !t.startsWith("//") && !t.startsWith("/*")) {
+                return false;
+            }
+            const kwRegex = new RegExp("^(#include|#define|using\\s+namespace|class\\s+[A-Za-z_]|struct\\s+[A-Za-z_]|enum\\s+[A-Za-z_]|template\\s*<|public:|private:|protected:|virtual\\s+|void\\s+[A-Za-z_]|int\\s+[A-Za-z_]|char\\s+[A-Za-z_]|float\\s+[A-Za-z_]|double\\s+[A-Za-z_]|bool\\s+[A-Za-z_]|long\\s+[A-Za-z_]|string\\s+[A-Za-z_]|std::|vector\\s*<|typedef\\s+|if\\s*\\(|else\\s*\\{?|for\\s*\\(|while\\s*\\(|switch\\s*\\(|case\\s+|default:|return\\b|printf\\s*\\(|scanf\\s*\\(|cout\\s*<<|cin\\s*>>|malloc\\s*\\(|free\\s*\\(|new\\s+[A-Za-z_]|delete\\b|strcpy\\s*\\(|//|/\\*|\\*/|\\{|\\})");
+            const declRegex = new RegExp("^[A-Za-z_]\\w*\\s*[\\*&]\\s*[A-Za-z_]\\w*\\s*(;|=|\\()");
+            const callRegex = new RegExp("^[A-Za-z_]\\w*\\s*(\\[.*\\]|\\->|\\.)[A-Za-z_]\\w*\\s*(\\(|=|;)");
             const proseColonRegex = new RegExp("^(Output|Note|Example|Explanation|Definition)\\s*:", "i");
 
             return (
                 kwRegex.test(t) ||
                 declRegex.test(t) ||
                 callRegex.test(t) ||
-                (t.endsWith(";") && !proseColonRegex.test(t))
+                (t.endsWith(";") && !proseColonRegex.test(t) && t.split(/\s+/).length <= 8)
             );
         }
 
@@ -326,7 +330,6 @@
                 }
             };
 
-            const proseHeaderRegex = new RegExp("^(Output|Explanation|Time Complexity|Space Complexity|Advantage|Disadvantage|Note|Unit\\s+\\d+|UNIT\\s+[IVX]+|Question Bank)\\s*:?", "i");
             const subHeadingRegex = new RegExp("^(Unit\\s+\\d+|UNIT\\s+[IVX]+|\\d+(\\.\\d+)+[:\\.\\)\\s-]|[A-Z][A-Za-z\\s\\(\\)\\-]{3,55}:|Step\\s+\\d+:|Case\\s+[Ss]tudy\\s+\\d+:|Simple C Program|C Program|Program)\\s*", "i");
             const bulletRegex = new RegExp("^([•\\-\\*▪➢○❖●]|\\d+[\\.\\)])\\s+");
 
@@ -342,17 +345,14 @@
                 }
                 flushTable();
 
-                const isPageDivider = /^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed);
-                const isExplicitProseHeader = proseHeaderRegex.test(trimmed);
-
-                if (isCodeLine(trimmed) || (codeBuffer.length > 0 && !isPageDivider && !isExplicitProseHeader && trimmed.length < 90)) {
+                if (isCodeLine(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     codeBuffer.push(line);
                     continue;
                 }
                 flushCode();
 
-                if (isPageDivider) {
+                if (/^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
                     bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
