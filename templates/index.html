@@ -139,7 +139,7 @@
             <div class="panel">
                 <div class="sidebar-section">
                     <h3>Add Documents &amp; Notes</h3>
-                    <input type="file" id="pdfInput" accept=".pdf" />
+                    <input type="file" id="pdfInput" accept="application/pdf,.pdf" />
                     <button style="width: 100%;" onclick="uploadPDF()">Upload &amp; Index PDF</button>
                     <div id="statusMsg"></div>
                 </div>
@@ -500,25 +500,30 @@
             ].join("");
 
             const file = fileInput.files[0];
+            const blobUrl = URL.createObjectURL(file);
 
             try {
                 status.innerText = `Checking ${cleanFileName(file.name)}...`;
-                const arrayBuffer = await file.arrayBuffer();
-                const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                const pdf = await window.pdfjsLib.getDocument({
+                    url: blobUrl,
+                    disableAutoFetch: true,
+                    disableStream: false
+                }).promise;
                 const totalPages = pdf.numPages;
 
-                // Quick 3-page check to see if PDF is typed or scanned
                 let sampleTyped = 0;
                 const checkLimit = Math.min(totalPages, 3);
                 for (let p = 1; p <= checkLimit; p++) {
                     const page = await pdf.getPage(p);
                     const content = await page.getTextContent();
                     const text = content.items.map(i => i.str).join(" ").trim();
+                    page.cleanup();
                     if (text.length >= 40) sampleTyped++;
                 }
 
-                // 1. TYPED PDF -> Use PyMuPDF backend (keeps equations & lines clean!)
+                // 1. TYPED PDF -> Send straight to PyMuPDF backend
                 if (sampleTyped > 0) {
+                    await pdf.destroy();
                     status.innerText = `Indexing ${totalPages} typed pages...`;
                     const formData = new FormData();
                     formData.append("pdf_file", file);
@@ -533,7 +538,7 @@
                     return;
                 }
 
-                // 2. SCANNED PDF -> Run OCR on user's device so Render never times out
+                // 2. SCANNED PDF -> Low-memory mobile OCR
                 if (!window.Tesseract) {
                     throw new Error("OCR engine still loading, please click Upload again in 2 seconds.");
                 }
@@ -548,13 +553,17 @@
                     status.innerText = `Reading pages: ${p} / ${totalPages} (${pct}%)...`;
 
                     const page = await pdf.getPage(p);
-                    const viewport = page.getViewport({ scale: 1.5 });
+                    const viewport = page.getViewport({ scale: 1.2 });
                     const canvas = document.createElement("canvas");
                     canvas.width = viewport.width;
                     canvas.height = viewport.height;
                     await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
 
                     const { data: { text } } = await worker.recognize(canvas);
+                    canvas.width = 0;
+                    canvas.height = 0;
+                    page.cleanup();
+
                     if (text && text.trim()) {
                         batchPages[p] = text.trim();
                     }
@@ -581,11 +590,14 @@
                 }
 
                 await worker.terminate();
+                await pdf.destroy();
                 status.innerText = `✓ Saved & indexed ${totalPages} pages (${totalChunks} sections)`;
                 fileInput.value = "";
             } catch (err) {
                 status.style.color = "#dc2626";
                 status.innerText = "Upload failed: " + err.message;
+            } finally {
+                URL.revokeObjectURL(blobUrl);
             }
         }
 
