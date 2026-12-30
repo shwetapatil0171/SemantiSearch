@@ -1,4 +1,4 @@
-const CACHE_NAME = "semantisearch-v1";
+const CACHE_NAME = "semantisearch-v2";
 const APP_SHELL = ["/", "/static/manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -18,6 +18,32 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+
+  // Intercept Android "Share -> SemantiSearch" PDF handoff
+  if (event.request.method === "POST" && url.pathname === "/share-pdf") {
+    event.respondWith(
+      (async () => {
+        const formData = await event.request.formData();
+        const file = formData.get("pdf_file");
+        if (file) {
+          const cache = await caches.open("shared-pdfs");
+          await cache.put(
+            "/shared-latest.pdf",
+            new Response(file, {
+              headers: {
+                "Content-Type": "application/pdf",
+                "X-Filename": encodeURIComponent(file.name || "Shared_Notes.pdf")
+              }
+            })
+          );
+        }
+        return Response.redirect("/?shared=1", 303);
+      })()
+    );
+    return;
+  }
+
   if (event.request.method !== "GET") return;
 
   event.respondWith(
