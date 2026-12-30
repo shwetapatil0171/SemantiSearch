@@ -94,6 +94,7 @@
         .sidebar-section { margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid #e2e8f0; }
         .sidebar-section:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
         .sidebar-section h3 { font-size: 1rem; margin-bottom: 10px; color: #0f172a; }
+        .share-tip { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 0.8rem; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; line-height: 1.4; }
         input[type="file"] { width: 100%; background: #f8fafc; border: 1px dashed #94a3b8; padding: 10px; border-radius: 10px; font-size: 0.85rem; margin-bottom: 10px; }
         #statusMsg { font-size: 0.84rem; font-weight: 600; margin-top: 8px; min-height: 18px; }
 
@@ -139,6 +140,9 @@
             <div class="panel">
                 <div class="sidebar-section">
                     <h3>Add Documents &amp; Notes</h3>
+                    <div class="share-tip">
+                        📱 <strong>On Android:</strong> Open any PDF in WhatsApp, Telegram, or Files and tap <strong>Share → SemantiSearch</strong> to index directly!
+                    </div>
                     <input type="file" id="pdfInput" accept="application/pdf,.pdf" />
                     <button style="width: 100%;" onclick="uploadPDF()">Upload &amp; Index PDF</button>
                     <div id="statusMsg"></div>
@@ -170,29 +174,6 @@
         function cleanFileName(name) {
             return name.replace(/_/g, " ");
         }
-                async function checkSharedPdf() {
-            const params = new URLSearchParams(window.location.search);
-            if (params.get("shared") !== "1") return;
-
-            window.history.replaceState({}, document.title, "/");
-            const cache = await caches.open("shared-pdfs");
-            const resp = await cache.match("/shared-latest.pdf");
-            if (!resp) return;
-
-            const rawName = decodeURIComponent(resp.headers.get("X-Filename") || "Shared_Notes.pdf");
-            const blob = await resp.blob();
-            await cache.delete("/shared-latest.pdf");
-
-            const sharedFile = new File([blob], rawName, { type: "application/pdf" });
-            const dt = new DataTransfer();
-            dt.items.add(sharedFile);
-            document.getElementById("pdfInput").files = dt.files;
-            uploadPDF();
-        }
-
-        refreshSources();
-        checkSharedPdf();
-
 
         async function refreshSources() {
             const res = await fetch("/sources");
@@ -644,7 +625,35 @@
             renderSources(data.sources);
         }
 
+        async function checkSharedPdf() {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get("shared") !== "1") return;
+
+            window.history.replaceState({}, document.title, "/");
+            const cache = await caches.open("shared-pdfs");
+            const resp = await cache.match("/shared-latest.pdf");
+            if (!resp) return;
+
+            const rawName = decodeURIComponent(resp.headers.get("X-Filename") || "Shared_Notes.pdf");
+            const blob = await resp.blob();
+            await cache.delete("/shared-latest.pdf");
+
+            const sharedFile = new File([blob], rawName, { type: "application/pdf" });
+            const dt = new DataTransfer();
+            dt.items.add(sharedFile);
+            document.getElementById("pdfInput").files = dt.files;
+
+            // Wait briefly if PDF.js is still initializing on cold start
+            let tries = 0;
+            while (!window.pdfjsLib && tries < 15) {
+                await new Promise(r => setTimeout(r, 250));
+                tries++;
+            }
+            uploadPDF();
+        }
+
         refreshSources();
+        checkSharedPdf();
     </script>
 </body>
 </html>
