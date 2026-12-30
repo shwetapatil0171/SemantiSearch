@@ -20,7 +20,6 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // Intercept Android "Share -> SemantiSearch" PDF handoff
   if (event.request.method === "POST" && url.pathname === "/share-pdf") {
     event.respondWith(
       (async () => {
