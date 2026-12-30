@@ -59,6 +59,7 @@ NOISE_PATTERNS = [
     r'^MMCOE(\s*,?\s*Pune)?\s*$',
     r'^Page\s*\d+(\s*of\s*\d+)?$',
     r'^©\s*Faculty of Engineering.*$',
+    r'^Also Read\s*:.*$',
     r'^[_\-=•\.]{5,}\s*$',
     r'^[\[\]⎡⎢⎣⎤⎥⎦\(\)\s]+$'
 ]
@@ -178,30 +179,66 @@ def fix_math_chars(txt):
                .replace("\uf028", "(").replace("\uf029", ")")
                .replace("\uf0e6", "(").replace("\uf0e7", "(").replace("\uf0e8", "(")
                .replace("\uf0f6", ")").replace("\uf0f7", ")").replace("\uf0f8", ")")
-               .replace("\uf0b4", "×").replace("\uf0b8", "÷").replace("\uf05c", "∴"))
+               .replace("\uf0b4", "×").replace("\uf0b8", "÷").replace("\uf05c", "∴")
+               .replace("\u00ad", "-").replace("\u200b", ""))
 
 def extract_page_structured(page):
-    blocks = page.get_text("blocks")  # Fast C-level extraction (< 3ms/page)
-    if not blocks:
+    # Fast span-level extraction (~10-15ms/page) that keeps table columns aligned by Y-coordinate
+    page_dict = page.get_text("dict")
+    spans = []
+    for b in page_dict.get("blocks", []):
+        if b.get("type") != 0:
+            continue
+        for line in b.get("lines", []):
+            for sp in line.get("spans", []):
+                txt = fix_math_chars(sp.get("text", "")).strip()
+                if not txt or all("\uf000" <= c <= "\uf0ff" for c in txt):
+                    continue
+                x0, y0, x1, y1 = sp["bbox"]
+                spans.append((x0, y0, x1, y1, txt))
+
+    if not spans:
         return fix_math_chars(page.get_text("text").strip())
 
-    blocks.sort(key=lambda b: (round(b[1] / 10), b[0]))
+    # Group spans into horizontal visual rows (5.5pt tolerance keeps table rows distinct)
+    rows = []
+    for x0, y0, x1, y1, txt in sorted(spans, key=lambda s: (round(s[1] / 4), s[0])):
+        yc = (y0 + y1) / 2.0
+        placed = False
+        for r in rows:
+            if abs(yc - r["yc"]) <= 5.5:
+                r["items"].append((x0, y0, x1, y1, txt))
+                r["yc"] = (r["yc"] * 0.75) + (yc * 0.25)
+                placed = True
+                break
+        if not placed:
+            rows.append({"yc": yc, "items": [(x0, y0, x1, y1, txt)]})
+
+    rows.sort(key=lambda r: r["yc"])
     out_lines = []
-    for b in blocks:
-        if len(b) >= 7 and b[6] != 0:
+    for r in rows:
+        items = sorted(r["items"], key=lambda it: it[0])
+        plain_row = " ".join(it[4] for it in items)
+        if is_noise_line(plain_row):
             continue
-        txt = fix_math_chars(b[4]).strip()
-        if not txt:
-            continue
-        for line in txt.splitlines():
-            clean = line.strip()
-            if clean and not is_noise_line(clean):
-                if re.search(r'\S\s{3,}\S', clean):
-                    cols = [c.strip() for c in re.split(r'\s{3,}', clean) if c.strip()]
-                    if len(cols) >= 2:
-                        out_lines.append("| " + " | ".join(cols) + " |")
-                        continue
-                out_lines.append(clean)
+
+        cols = [[items[0][4]]]
+        max_x1 = items[0][2]
+        for idx in range(1, len(items)):
+            x0, y0, x1, y1, txt = items[idx]
+            gap = x0 - max_x1
+            if gap >= 18.0:
+                cols.append([txt])
+            else:
+                cols[-1].append(txt)
+            if x1 > max_x1:
+                max_x1 = x1
+
+        if len(cols) >= 2:
+            cells = [" ".join(c).strip() for c in cols]
+            out_lines.append("| " + " | ".join(cells) + " |")
+        else:
+            out_lines.append(" ".join(cols[0]))
 
     return "\n".join(out_lines).strip()
 
@@ -222,12 +259,40 @@ def clean_pdf_lines(raw_lines):
 
         if is_noise_line(s):
             continue
-        filtered.append(s)
+
+        # Split inline A- / B- options onto clean separate lines
+        s = re.sub(r'\s+([A-D]\-\s+[A-Z])', r'\n• \1', s)
+        for sub in s.splitlines():
+            if sub.strip() and not is_noise_line(sub.strip()):
+                filtered.append(sub.strip())
+
+    # Merge multi-line table rows that belong to the same numbered row (e.g., Sr. No 1, 2, 3...)
+    normalized_tables = []
+    for line in filtered:
+        if (
+            normalized_tables
+            and line.startswith("| ")
+            and normalized_tables[-1].startswith("| ")
+            and not re.match(r'^\|\s*(\d+|Sr\.?|S\.?\s*No)', line, re.IGNORECASE)
+            and re.match(r'^\|\s*\d+\s*\|', normalized_tables[-1])
+        ):
+            prev_cells = [c.strip() for c in normalized_tables[-1].strip("| ").split("|")]
+            curr_cells = [c.strip() for c in line.strip("| ").split("|")]
+            if len(curr_cells) == len(prev_cells) - 1:
+                curr_cells.insert(0, "")
+            if len(curr_cells) == len(prev_cells):
+                combined = [
+                    (prev_cells[i] + " " + curr_cells[i]).strip()
+                    for i in range(len(prev_cells))
+                ]
+                normalized_tables[-1] = "| " + " | ".join(combined) + " |"
+                continue
+        normalized_tables.append(line)
 
     merged = []
     code_line_pat = re.compile(r'^(#include|#define|using\s+namespace|class\s+|void |int |char |float |double |bool |struct |typedef |if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case |default:|return |printf|scanf|cout|cin|malloc|free|strcpy|//|/\*|\*|\{|\}|[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=|\())')
 
-    for line in filtered:
+    for line in normalized_tables:
         if not merged:
             merged.append(line)
             continue
@@ -381,6 +446,11 @@ def search():
 
             score = m["score"]
             low_txt = txt.lower().replace("liked list", "linked list")
+
+            # Penalize Table of Contents / Syllabus index chunks so real explanations rank higher
+            toc_lines = len(re.findall(r'\|\s*\d{1,3}\s*\|', txt))
+            if toc_lines >= 4:
+                score -= 35
 
             is_qbank = ("Question Bank" in txt) or ("Q. No." in txt and "Marks" in txt) or len(re.findall(r'\bQ\.\d+\b', txt)) >= 3
             if is_qbank and not wants_questions:
