@@ -1,6 +1,6 @@
 # SemantiSearch — Semantic PDF & Study Notes Search Engine
 
-**Live Demo:** https://onrender.com
+**Live Demo:** https://semantisearch.onrender.com
 
 SemantiSearch is a lightweight semantic search engine built to help students quickly locate definitions, formulas, tables, and code snippets across 150+ page digital and scanned lecture PDFs during exam preparation.
 
