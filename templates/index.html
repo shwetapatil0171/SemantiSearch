@@ -63,9 +63,9 @@
         .query-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
         .query-text { font-weight: 700; font-size: 1rem; color: #0f172a; }
 
-        .result-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
-        .result-card.top-hit { border: 1.5px solid #2563eb; background: #f8fafc; box-shadow: 0 2px 6px rgba(37,99,235,0.08); }
-        .result-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+        .result-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin-bottom: 12px; }
+        .result-card.top-hit { border: 1.5px solid #2563eb; background: #ffffff; box-shadow: 0 3px 10px rgba(37,99,235,0.08); }
+        .result-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9; flex-wrap: wrap; gap: 8px; }
         .badge-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         .rank-badge { background: #2563eb; color: #fff; padding: 3px 9px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; }
         .source-pill { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 3px 9px; border-radius: 6px; font-size: 0.78rem; font-weight: 500; }
@@ -73,16 +73,21 @@
         .copy-btn { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 5px 10px; font-size: 0.78rem; border-radius: 7px; }
         .copy-btn:hover { background: #e2e8f0; }
 
-        .result-title { font-size: 1.05rem; color: #0f172a; margin-bottom: 8px; }
-        .result-content p { line-height: 1.6; color: #1e293b; font-size: 0.93rem; margin-bottom: 8px; }
-        .result-content ul { padding-left: 20px; margin-bottom: 8px; color: #1e293b; font-size: 0.93rem; line-height: 1.6; }
-        .sub-heading { font-weight: 700; color: #0f172a; margin-top: 8px; }
-        .page-divider { font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; margin: 10px 0 6px; border-bottom: 1px dashed #cbd5e1; padding-bottom: 2px; }
+        .result-title { font-size: 1.06rem; font-weight: 700; color: #0f172a; margin-bottom: 10px; }
+        .result-content p { line-height: 1.65; color: #1e293b; font-size: 0.94rem; margin-bottom: 10px; }
+        .result-content ul { padding-left: 22px; margin: 6px 0 12px; color: #1e293b; font-size: 0.94rem; line-height: 1.65; }
+        .result-content li { margin-bottom: 4px; }
+        .sub-heading { font-weight: 700; font-size: 0.98rem; color: #0f172a; margin: 14px 0 6px; }
+        .figure-caption { font-size: 0.84rem; font-weight: 600; color: #475569; background: #f8fafc; border-left: 3px solid #94a3b8; padding: 4px 10px; margin: 8px 0; border-radius: 0 6px 6px 0; }
+        .page-divider { font-size: 0.74rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; margin: 14px 0 8px; border-bottom: 1px dashed #cbd5e1; padding-bottom: 3px; }
         .code-snippet { background: #0f172a; color: #f8fafc; padding: 14px; border-radius: 10px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86rem; line-height: 1.5; margin: 10px 0; }
-        .table-wrap { overflow-x: auto; margin: 8px 0; }
-        .data-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
-        .data-table th, .data-table td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
-        .data-table th { background: #f1f5f9; font-weight: 700; }
+        .table-wrap { overflow-x: auto; margin: 10px 0 14px; border-radius: 8px; border: 1px solid #cbd5e1; }
+        .data-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+        .data-table th, .data-table td { border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; padding: 8px 12px; text-align: left; vertical-align: top; line-height: 1.5; }
+        .data-table th:last-child, .data-table td:last-child { border-right: none; }
+        .data-table tr:last-child td { border-bottom: none; }
+        .data-table th { background: #f1f5f9; font-weight: 700; color: #0f172a; }
+        .data-table tr:nth-child(even) td { background: #f8fafc; }
 
         .more-toggle-btn { width: 100%; background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; margin-top: 4px; font-size: 0.84rem; }
         .more-toggle-btn:hover { background: #e2e8f0; }
@@ -249,7 +254,6 @@
         function isCodeLine(line) {
             const t = line.trim();
             if (!t) return false;
-            // Never treat normal multi-word English prose sentences as code
             if (/\b(the|this|that|which|where|when|into|between|from|with|are|was|were|have|has|can|will|would|should|because|therefore|hence|according|called|known|used|shown|given|above|below)\b/i.test(t) && !t.startsWith("//") && !t.startsWith("/*")) {
                 return false;
             }
@@ -266,8 +270,77 @@
             );
         }
 
+        function normalizeChunkFormatting(rawText) {
+            // 1. Strip stray watermark words & invisible characters
+            let text = rawText
+                .replace(/\u200b/g, "")
+                .replace(/\bMMCOE(\s*,?\s*Pune)?\b/gi, "")
+                .replace(/[ \t]{2,}/g, " ");
+
+            let rawLines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l !== "");
+            let expanded = [];
+
+            const headingTest = new RegExp("^(Unit\\s+\\d+|UNIT\\s+[IVX]+|\\d+(\\.\\d+)+\\s+[A-Z]|Fig\\.?\\s*\\d+|Figure\\s+\\d+|Table\\s+\\d+|Characteristics\\s+of|Applications\\s+of|Working\\s+of|Difference\\s+between|Advantages\\s+of|Disadvantages\\s+of)", "i");
+            const bulletTest = new RegExp("^([•\\-\\*▪➢○❖●]|[A-D][\\-\\)]|\\d+[\\.\\)])\\s+");
+
+            // 2. Split inline headings & inline bullet lists onto separate lines
+            for (let l of rawLines) {
+                if (l.startsWith("| ") && l.endsWith(" |")) {
+                    expanded.push(l);
+                    continue;
+                }
+                // Split inline section numbers like "...figure 6. 3.4.3 Enhancement..."
+                l = l.replace(/([\.!\?\)])\s+(\d+\.\d+(?:\.\d+)?(?:\s+[A-Z])?\s+[A-Z])/g, "$1\n$2");
+                // Split inline "Characteristics of X : 1. ... 2. ..."
+                l = l.replace(/([A-Za-z\s]{4,45}:)\s+(1\.\s+)/g, "$1\n$2");
+                l = l.replace(/\s+([2-9]\.\s+[A-Z])/g, "\n$1");
+                // Split inline "A- ... B- ..." or "A) ... B) ..."
+                l = l.replace(/\s+([A-D][\-\)]\s+[A-Z])/g, "\n• $1");
+                // Split "Now, let us..." after inline option
+                l = l.replace(/(MOSFET|Type)\s+(Now,\s+let\s+us)/g, "$1\n$2");
+
+                l.split("\n").forEach(sub => {
+                    const s = sub.trim();
+                    if (s) expanded.push(s);
+                });
+            }
+
+            // 3. Rejoin soft-wrapped lines that belong to the same sentence/paragraph
+            let cleanLines = [];
+            for (let i = 0; i < expanded.length; i++) {
+                const curr = expanded[i];
+                if (!cleanLines.length) {
+                    cleanLines.push(curr);
+                    continue;
+                }
+                const prev = cleanLines[cleanLines.length - 1];
+                const isSpecialCurr =
+                    curr.startsWith("[") ||
+                    curr.startsWith("---") ||
+                    curr.startsWith("| ") ||
+                    isCodeLine(curr) ||
+                    headingTest.test(curr) ||
+                    bulletTest.test(curr);
+                const isSpecialPrev =
+                    prev.startsWith("[") ||
+                    prev.startsWith("---") ||
+                    prev.startsWith("| ") ||
+                    isCodeLine(prev) ||
+                    headingTest.test(prev);
+
+                const prevEndsComplete = /[\.!\?:;]$/.test(prev);
+
+                if (!isSpecialCurr && !isSpecialPrev && !prevEndsComplete) {
+                    cleanLines[cleanLines.length - 1] = prev + " " + curr;
+                } else {
+                    cleanLines.push(curr);
+                }
+            }
+            return cleanLines;
+        }
+
         function parseAndStructureMatch(rawText, query) {
-            let lines = rawText.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== "");
+            let lines = normalizeChunkFormatting(rawText);
             let sourceName = "";
             let pageNumbers = [];
 
@@ -330,7 +403,8 @@
                 }
             };
 
-            const subHeadingRegex = new RegExp("^(Unit\\s+\\d+|UNIT\\s+[IVX]+|\\d+(\\.\\d+)+[:\\.\\)\\s-]|[A-Z][A-Za-z\\s\\(\\)\\-]{3,55}:|Step\\s+\\d+:|Case\\s+[Ss]tudy\\s+\\d+:|Simple C Program|C Program|Program)\\s*", "i");
+            const subHeadingRegex = new RegExp("^(Unit\\s+\\d+|UNIT\\s+[IVX]+|\\d+(\\.\\d+)+[:\\.\\)\\s-]|[A-Z][A-Za-z\\s\\(\\)\\-]{3,55}:|Step\\s+\\d+:|Case\\s+[Ss]tudy\\s+\\d+:|Simple C Program|C Program|Program|Working\\s+of|Difference\\s+between|Characteristics\\s+of|Applications\\s+of)\\s*", "i");
+            const figureRegex = new RegExp("^(Fig\\.?\\s*\\d+|Figure\\s+\\d+|Table\\s+\\d+)[:\\.\\s-]", "i");
             const bulletRegex = new RegExp("^([•\\-\\*▪➢○❖●]|\\d+[\\.\\)])\\s+");
 
             for (let i = 0; i < lines.length; i++) {
@@ -356,7 +430,10 @@
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
                     bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
-                } else if (subHeadingRegex.test(trimmed)) {
+                } else if (figureRegex.test(trimmed)) {
+                    if (inList) { bodyHtml += "</ul>"; inList = false; }
+                    bodyHtml += `<div class="figure-caption">${highlightQueryTerms(escapeHtml(trimmed), query)}</div>`;
+                } else if (subHeadingRegex.test(trimmed) && trimmed.length <= 110) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     bodyHtml += `<p class="sub-heading">${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
                 } else if (bulletRegex.test(trimmed)) {
