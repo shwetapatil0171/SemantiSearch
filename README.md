@@ -1,127 +1,61 @@
-# SemantiSearch
+# SemantiSearch — Semantic PDF & Study Notes Search Engine
 
-**An offline-capable semantic search engine for typed and scanned PDFs, engineered with a custom C++17 K-D Tree spatial index and a Python/Flask backend.**
+**Live Demo:** https://onrender.com
 
-SemantiSearch retrieves verbatim paragraphs, intact code blocks, and exact page numbers directly from local documents—eliminating generative AI hallucinations and external API dependencies.
-
----
-
-## Key Capabilities
-
-- **Zero-Hallucination Retrieval:** Extracts exact source paragraphs, definitions, and page citations without LLM fabrication.
-- **Custom C++17 Spatial Index:** Built from scratch with bounding-hyperplane branch pruning for low-latency multidimensional nearest-neighbor search.
-- **Parallel Greyscale OCR:** Processes scanned PDFs via PyMuPDF (`fitz`) and Tesseract OCR with real-time page-by-page progress tracking.
-- **Structure-Aware Chunking:** Preserves complete code blocks and comparison tables intact during document ingestion.
-- **Definition Boosting:** Weights core concept explanations higher in search rankings for study notes and technical manuals.
-- **Minimalist Search UI:** Single-card **Top Answer** interface with highlighted query keywords and toggleable **Engine Stats** (indexed vector count and microsecond query latency).
+SemantiSearch is a lightweight semantic search engine built to help students quickly locate definitions, formulas, tables, and code snippets across 150+ page digital and scanned lecture PDFs during exam preparation.
 
 ---
 
-## System Architecture
-
-```text
-┌─────────────────────────────┐
-│  Typed / Scanned PDFs & MD  │
-└──────────────┬──────────────┘
-               ▼
-┌─────────────────────────────┐
-│  PyMuPDF + Parallel OCR     │  ◄── Greyscale conversion + live page progress
-└──────────────┬──────────────┘
-               ▼
-┌─────────────────────────────┐
-│  Structure-Aware Chunking   │  ◄── Preserves code blocks & tables
-└──────────────┬──────────────┘
-               ▼
-┌─────────────────────────────┐
-│  TF-IDF + 64D TruncatedSVD  │  ◄── L2-normalized dense embeddings
-└──────────────┬──────────────┘
-               ▼
-┌─────────────────────────────┐
-│  C++17 K-D Tree Engine      │  ◄── Bounding-hyperplane branch pruning
-└──────────────┬──────────────┘
-               ▼
-┌─────────────────────────────┐
-│  Flask Web UI (Port 7860)   │  ◄── Top Answer card + microsecond latency stats
-└─────────────────────────────┘
-```
+## Key Features
+- **Search by Meaning, Not Just Exact Keywords:** Converts document chunks into L2-normalized TF-IDF + 64-dimensional `TruncatedSVD` vectors and retrieves top matches using a custom **C++17 K-D Tree**.
+- **Hybrid PDF & OCR Ingestion:**
+  - **Typed PDFs:** Extracted server-side via **PyMuPDF** with coordinate-aware row grouping to preserve tables, code blocks, and mathematical equations.
+  - **Scanned / Handwritten PDFs:** Rendered and OCR-processed directly on the client device via **PDF.js** and **Tesseract.js (WebAssembly)** in 10-page batches to avoid server memory limits on free-tier hosting.
+- **Typo & Query Normalization:** Includes domain-specific term normalization and fuzzy vocabulary matching (`difflib`) to handle spelling mistakes in technical queries.
+- **Cross-Platform Progressive Web App (PWA):** Installable on Android, Windows, and macOS, with Android **Web Share Target** support (`Share → SemantiSearch` from WhatsApp, Telegram, or Files).
 
 ---
 
-## Technology Stack
+## Architecture Overview
 
-| Layer | Technologies | Purpose |
-| :--- | :--- | :--- |
-| **Spatial Search Core** | C++17 (`-O3`) | Custom K-D Tree construction, hyperplane pruning, & latency benchmarking |
-| **Vectorization & NLP** | `scikit-learn` | TF-IDF weighting, 64-dimensional TruncatedSVD, & L2 normalization |
-| **Document & OCR Pipeline** | PyMuPDF (`fitz`), Tesseract OCR | Fast text extraction and parallel greyscale OCR for scanned pages |
-| **Web Server & API** | Python, Flask, Gunicorn | Request routing, indexing orchestration, and production WSGI serving |
-| **Frontend Interface** | HTML5, CSS3, JavaScript | Single-card Top Answer view, keyword highlighting, & Engine Stats toggle |
-| **Deployment** | Docker (Render) | Reproducible containerized build with C++ compiler and Tesseract pre-installed |
-
----
-
-## Repository Structure
-
-```text
-SemantiSearch/
-├── kdtree.h            # K-D Tree node structures and class interface
-├── kdtree.cpp          # Tree construction and bounding-hyperplane pruning logic
-├── main.cpp            # C++17 search engine CLI entry point
-├── benchmark.cpp       # Microsecond search latency benchmarking suite
-├── app.py              # Flask backend, OCR pipeline, chunking, & SVD embeddings
-├── templates/
-│   └── index.html      # Top Answer UI and Engine Stats dashboard
-├── requirements.txt    # Python dependencies
-├── Dockerfile          # Multi-stage/production container setup for Render
-└── README.md
-```
+    [ PDF / Notes Input ]
+            │
+            ├── Typed PDF ──────────► Flask + PyMuPDF (Coordinate Row/Table Extraction)
+            └── Scanned PDF ────────► Browser PDF.js + Tesseract.js (Client-Side OCR)
+                                            │
+                                            ▼
+                            TF-IDF + 64D TruncatedSVD (L2-Normalized)
+                                            │
+                                            ▼
+                         C++17 K-D Tree Nearest-Neighbor Engine (main.cpp)
+                                            │
+                                            ▼
+                        Structured UI (Tables, Code Snippets & Page Citations)
 
 ---
 
-## Getting Started
-
-### Prerequisites
-* **C++ Compiler:** `g++` with C++17 support
-* **Python:** Version 3.9 or higher
-* **Tesseract OCR:** Installed and available on your system `PATH`
-
-### 1. Build the C++17 Search Engine
-Compile the core binary with `-O3` optimizations:
-```bash
-g++ -std=c++17 -O3 main.cpp kdtree.cpp -o semantisearch
-```
-*(Optional)* Build and run the C++ performance benchmark:
-```bash
-g++ -std=c++17 -O3 benchmark.cpp kdtree.cpp -o benchmark && ./benchmark
-```
-
-### 2. Configure the Python Environment
-```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### 3. Launch the Application
-Start the server on port `7860`:
-```bash
-python app.py
-```
-Access the web interface at `http://127.0.0.1:7860`.
+## Tech Stack
+- **Core Search Engine:** C++17 (`kdtree.h`, `kdtree.cpp`, `main.cpp`)
+- **Backend & NLP Pipeline:** Python 3.11, Flask, Scikit-learn, PyMuPDF (`fitz`), Pillow
+- **Frontend & PWA:** Vanilla HTML/CSS/JS, PDF.js, Tesseract.js, Service Worker (`sw.js`)
+- **Deployment:** Docker + Gunicorn on Render
 
 ---
 
-## Containerized Deployment
+## Local Setup & Running
 
-To build and run the full stack via Docker (configured for Render):
+### 1. Compile the C++ K-D Tree Engine
+    g++ -O3 main.cpp kdtree.cpp -o semantisearch
 
-```bash
-docker build -t semantisearch .
-docker run -p 7860:7860 semantisearch
-```
+*(On Windows, compile to `semantisearch.exe`: `g++ -O3 main.cpp kdtree.cpp -o semantisearch.exe`)*
+
+### 2. Install Python Dependencies & Run
+    pip install -r requirements.txt
+    python app.py
+
+Open `http://localhost:7860` in your browser.
 
 ---
 
-## License
-
-Distributed under the [MIT License](LICENSE).
+## Why C++ K-D Tree + L2 Normalization?
+Because all document and query vectors are L2-normalized (`||v|| = 1`), Euclidean distance and Cosine Similarity are directly related (`cos(θ) = 1 - d² / 2`). Compressing sparse TF-IDF vectors into 64 dense SVD components allows the custom C++ K-D Tree to perform fast nearest-neighbor retrieval in microseconds with minimal memory overhead.
