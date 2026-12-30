@@ -80,7 +80,7 @@
         .result-content ul { padding-left: 20px; margin-bottom: 8px; color: #1e293b; font-size: 0.93rem; line-height: 1.6; }
         .sub-heading { font-weight: 700; color: #0f172a; margin-top: 8px; }
         .page-divider { font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; margin: 10px 0 6px; border-bottom: 1px dashed #cbd5e1; padding-bottom: 2px; }
-        .code-snippet { background: #0f172a; color: #f8fafc; padding: 12px; border-radius: 8px; overflow-x: auto; font-family: ui-monospace, monospace; font-size: 0.85rem; margin: 8px 0; }
+        .code-snippet { background: #0f172a; color: #f8fafc; padding: 14px; border-radius: 10px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86rem; line-height: 1.5; margin: 10px 0; }
         .table-wrap { overflow-x: auto; margin: 8px 0; }
         .data-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
         .data-table th, .data-table td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
@@ -251,7 +251,13 @@
 
         function isCodeLine(line) {
             const t = line.trim();
-            return /^(#include|#define|void\s+|int\s+|char\s+|float\s+|bool\s+|struct\s+|typedef\s+|if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case\s+|default:|return |printf\s*\(|scanf\s*\(|malloc\s*\(|free\s*\(|strcpy\s*\(|\/\/|\/\*|\*\/|\{|\}|[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=))/.test(t);
+            if (!t) return false;
+            return (
+                /^(#include|#define|using\s+namespace|class\s+|struct\s+|enum\s+|template\s*<|public:|private:|protected:|virtual\s+|static\s+|const\s+|void\s+|int\s+|char\s+|float\s+|double\s+|bool\s+|long\s+|auto\s+|string\s+|std::|vector\s*<|typedef\s+|if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case\s+|default:|return\b|printf\s*\(|scanf\s*\(|cout\b|cin\b|malloc\s*\(|free\s*\(|new\s+|delete\b|strcpy\s*\(|\/\/|\/\*|\*\/|\{|\})/.test(t) ||
+                /^[A-Za-z_]\w*\s*[\*&]?\s+[A-Za-z_]\w*\s*(;|=|\(|\[)/.test(t) ||
+                /^[A-Za-z_]\w*\s*(\[.*\]|\-\>|\.|=|\()/.test(t) ||
+                (t.endsWith(";") && !/^(Output|Note|Example|Explanation|Definition)\s*:/i.test(t))
+            );
         }
 
         function parseAndStructureMatch(rawText, query) {
@@ -330,18 +336,21 @@
                 }
                 flushTable();
 
-                if (isCodeLine(trimmed)) {
+                const isPageDivider = /^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed);
+                const isExplicitProseHeader = /^(Output|Explanation|Time Complexity|Space Complexity|Advantage|Disadvantage|Note|Unit\s+\d+|UNIT\s+[IVX]+|Question Bank)\s*:?/i.test(trimmed);
+
+                if (isCodeLine(trimmed) || (codeBuffer.length > 0 && !isPageDivider && !isExplicitProseHeader && trimmed.length < 90)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     codeBuffer.push(line);
                     continue;
                 }
                 flushCode();
 
-                if (/^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed)) {
+                if (isPageDivider) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
                     bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
-                } else if (/^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-]{3,55}:|Step\s+\d+:|Case\s+[Ss]tudy\s+\d+:|Simple C Program|C Program)\s*/.test(trimmed)) {
+                } else if (/^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-]{3,55}:|Step\s+\d+:|Case\s+[Ss]tudy\s+\d+:|Simple C Program|C Program|Program)\s*/i.test(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     bodyHtml += `<p class="sub-heading">${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
                 } else if (/^([•\-\*▪➢○❖●]|\d+[\.\)])\s+/.test(trimmed)) {
@@ -525,7 +534,6 @@
                     if (text.length >= 40) sampleTyped++;
                 }
 
-                // 1. TYPED PDF -> Send straight to PyMuPDF backend
                 if (sampleTyped > 0) {
                     await pdf.destroy();
                     status.innerText = `Indexing ${totalPages} typed pages...`;
@@ -542,7 +550,6 @@
                     return;
                 }
 
-                // 2. SCANNED PDF -> Low-memory mobile OCR
                 if (!window.Tesseract) {
                     throw new Error("OCR engine still loading, please click Upload again in 2 seconds.");
                 }
@@ -661,6 +668,8 @@
             uploadPDF();
         }
 
+        refreshSources();
+        checkSharedPdf();
     </script>
 </body>
 </html>
