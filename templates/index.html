@@ -170,6 +170,29 @@
         function cleanFileName(name) {
             return name.replace(/_/g, " ");
         }
+                async function checkSharedPdf() {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get("shared") !== "1") return;
+
+            window.history.replaceState({}, document.title, "/");
+            const cache = await caches.open("shared-pdfs");
+            const resp = await cache.match("/shared-latest.pdf");
+            if (!resp) return;
+
+            const rawName = decodeURIComponent(resp.headers.get("X-Filename") || "Shared_Notes.pdf");
+            const blob = await resp.blob();
+            await cache.delete("/shared-latest.pdf");
+
+            const sharedFile = new File([blob], rawName, { type: "application/pdf" });
+            const dt = new DataTransfer();
+            dt.items.add(sharedFile);
+            document.getElementById("pdfInput").files = dt.files;
+            uploadPDF();
+        }
+
+        refreshSources();
+        checkSharedPdf();
+
 
         async function refreshSources() {
             const res = await fetch("/sources");
