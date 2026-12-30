@@ -4,15 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SemantiSearch — Semantic PDF & Notes Search</title>
-
-    <!-- PWA Manifest & Theme -->
     <link rel="manifest" href="/static/manifest.json" />
     <meta name="theme-color" content="#2563eb" />
-
-    <!-- Load PDF.js & Tesseract.js safely -->
     <script>
         (function () {
-            const pdfScript = document.createElement("script");
+            var pdfScript = document.createElement("script");
             pdfScript.src = ["https://", "cdnjs.", "cloudflare.com", "/ajax/libs/pdf.js/3.11.174/pdf.min.js"].join("");
             pdfScript.onload = function () {
                 if (window.pdfjsLib) {
@@ -25,44 +21,37 @@
                 }
             };
             document.head.appendChild(pdfScript);
-
-            const ocrScript = document.createElement("script");
+            var ocrScript = document.createElement("script");
             ocrScript.src = ["https://", "cdn.", "jsdelivr.net", "/npm/tesseract.js@5/dist/tesseract.min.js"].join("");
             document.head.appendChild(ocrScript);
         })();
     </script>
-
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
         body { background: #f8fafc; color: #0f172a; min-height: 100vh; padding: 24px; }
         .container { max-width: 1150px; margin: 0 auto; }
-
         header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
         .brand { display: flex; align-items: center; gap: 12px; }
         .logo { width: 42px; height: 42px; background: #2563eb; color: #fff; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 1.3rem; }
         .brand h1 { font-size: 1.5rem; color: #0f172a; }
         .brand p { color: #64748b; font-size: 0.9rem; }
-
+        .privacy-badge { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
         .grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
         @media (max-width: 850px) { .grid { grid-template-columns: 1fr; } }
-
         .panel { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
         .search-box { display: flex; gap: 10px; margin-bottom: 18px; }
         input[type="text"], textarea { width: 100%; background: #f8fafc; border: 1px solid #cbd5e1; color: #0f172a; padding: 12px 14px; border-radius: 10px; font-size: 0.95rem; outline: none; }
         input[type="text"]:focus, textarea:focus { border-color: #2563eb; background: #ffffff; }
-
         button { background: #2563eb; color: #fff; border: none; padding: 11px 16px; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 0.9rem; transition: background 0.15s; }
         button:hover { background: #1d4ed8; }
         .btn-secondary { background: #e2e8f0; color: #0f172a; }
         .btn-secondary:hover { background: #cbd5e1; }
         .btn-danger { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
         .btn-danger:hover { background: #fecaca; }
-
         .empty-state { text-align: center; padding: 45px 16px; color: #64748b; }
         .query-group { margin-bottom: 24px; }
         .query-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
         .query-text { font-weight: 700; font-size: 1rem; color: #0f172a; }
-
         .result-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin-bottom: 12px; }
         .result-card.top-hit { border: 1.5px solid #2563eb; background: #ffffff; box-shadow: 0 3px 10px rgba(37,99,235,0.08); }
         .result-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9; flex-wrap: wrap; gap: 8px; }
@@ -72,7 +61,6 @@
         .score-badge { background: #dcfce7; color: #166534; padding: 3px 9px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; }
         .copy-btn { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 5px 10px; font-size: 0.78rem; border-radius: 7px; }
         .copy-btn:hover { background: #e2e8f0; }
-
         .result-title { font-size: 1.06rem; font-weight: 700; color: #0f172a; margin-bottom: 10px; }
         .result-content p { line-height: 1.65; color: #1e293b; font-size: 0.94rem; margin-bottom: 10px; }
         .result-content ul { padding-left: 22px; margin: 6px 0 12px; color: #1e293b; font-size: 0.94rem; line-height: 1.65; }
@@ -88,19 +76,16 @@
         .data-table tr:last-child td { border-bottom: none; }
         .data-table th { background: #f1f5f9; font-weight: 700; color: #0f172a; }
         .data-table tr:nth-child(even) td { background: #f8fafc; }
-
         .more-toggle-btn { width: 100%; background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; margin-top: 4px; font-size: 0.84rem; }
         .more-toggle-btn:hover { background: #e2e8f0; }
         .extra-matches { display: none; margin-top: 10px; }
         .extra-matches.open { display: block; }
-
         .sidebar-section { margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid #e2e8f0; }
         .sidebar-section:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
         .sidebar-section h3 { font-size: 1rem; margin-bottom: 10px; color: #0f172a; }
         .share-tip { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 0.8rem; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; line-height: 1.4; }
         input[type="file"] { width: 100%; background: #f8fafc; border: 1px dashed #94a3b8; padding: 10px; border-radius: 10px; font-size: 0.85rem; margin-bottom: 10px; }
         #statusMsg { font-size: 0.84rem; font-weight: 600; margin-top: 8px; min-height: 18px; }
-
         .source-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 230px; overflow-y: auto; }
         .source-item { display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; padding: 8px 10px; border-radius: 8px; font-size: 0.85rem; gap: 8px; }
         .source-name-link { color: #0f172a; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
@@ -122,23 +107,21 @@
                     <p>Search your notes and PDFs by meaning</p>
                 </div>
             </div>
+            <div class="privacy-badge">🔒 Private Session Vault</div>
         </header>
-
         <div class="grid">
             <div class="panel">
                 <div class="search-box">
                     <input type="text" id="queryInput" placeholder="Ask a question, definition, formula, or program..." onkeydown="if(event.key==='Enter') runSearch()" />
                     <button onclick="runSearch()">Search</button>
                 </div>
-
                 <div id="results-area">
                     <div class="empty-state" id="emptyHint">
                         <h3>Ready to search your knowledge</h3>
-                        <p style="margin-top: 6px;">Type a question above, or upload a PDF / click <strong>Load Sample Notes</strong> on the right to try it out.</p>
+                        <p style="margin-top: 6px;">Type a question above (e.g., <strong>"Quick Sort"</strong> or <strong>"Singly Linked List"</strong>), or upload your own PDF on the right.</p>
                     </div>
                 </div>
             </div>
-
             <div class="panel">
                 <div class="sidebar-section">
                     <h3>Add Documents &amp; Notes</h3>
@@ -149,15 +132,13 @@
                     <button style="width: 100%;" onclick="uploadPDF()">Upload &amp; Index PDF</button>
                     <div id="statusMsg"></div>
                 </div>
-
                 <div class="sidebar-section">
                     <h3>Quick Note</h3>
                     <textarea id="noteInput" rows="3" placeholder="Paste an important definition, formula, or answer..."></textarea>
                     <button style="width: 100%; margin-top: 8px;" onclick="addNote()">+ Save Note</button>
                 </div>
-
                 <div class="sidebar-section">
-                    <h3>Saved Files (<span id="fileCount">0</span>)</h3>
+                    <h3>My Saved Files (<span id="fileCount">0</span>)</h3>
                     <div class="source-list" id="sourceList"></div>
                     <div class="action-row">
                         <button class="btn-secondary" onclick="loadSample()">Load Sample Notes</button>
@@ -167,169 +148,161 @@
             </div>
         </div>
     </div>
-
     <script>
         if ("serviceWorker" in navigator) {
-            navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+            navigator.serviceWorker.register("/static/sw.js").catch(function () {});
         }
-
+        function getWorkspaceId() {
+            var wsId = localStorage.getItem("semantisearch_ws_id");
+            if (!wsId) {
+                wsId = "ws_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+                localStorage.setItem("semantisearch_ws_id", wsId);
+            }
+            return wsId;
+        }
+        var WORKSPACE_ID = getWorkspaceId();
+        function apiFetch(url, options) {
+            options = options || {};
+            var headers = new Headers(options.headers || {});
+            headers.set("X-Workspace-ID", WORKSPACE_ID);
+            options.headers = headers;
+            return fetch(url, options);
+        }
         function cleanFileName(name) {
             return name.replace(/_/g, " ");
         }
-
         async function refreshSources() {
-            const res = await fetch("/sources");
-            const data = await res.json();
+            var res = await apiFetch("/sources");
+            var data = await res.json();
             renderSources(data.sources || []);
         }
-
         function renderSources(sources) {
-            const list = document.getElementById("sourceList");
+            var list = document.getElementById("sourceList");
             document.getElementById("fileCount").innerText = sources.length;
             if (!sources.length) {
-                list.innerHTML = `<span style="color:#94a3b8; font-size:0.88rem;">No documents added yet.</span>`;
+                list.innerHTML = '<span style="color:#94a3b8; font-size:0.88rem;">No documents added yet.</span>';
                 return;
             }
-            list.innerHTML = sources.map(s => {
-                const displayName = cleanFileName(s.name);
-                const labelHtml = s.has_pdf
-                    ? `<a class="source-name-link" href="/saved_pdfs/${encodeURIComponent(s.name)}" target="_blank" title="Open saved PDF: ${displayName}">${displayName}</a>`
-                    : `<span class="source-name-link" title="${displayName}">${displayName}</span>`;
-
-                return `
-                    <div class="source-item">
-                        ${labelHtml}
-                        <div class="source-actions">
-                            <span class="source-count">${s.chunks} parts</span>
-                            <button class="del-source-btn" title="Remove ${displayName}" onclick="deleteSource('${s.name.replace(/'/g, "\\'")}')">×</button>
-                        </div>
-                    </div>
-                `;
+            list.innerHTML = sources.map(function (s) {
+                var displayName = cleanFileName(s.name);
+                var safeArg = s.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+                return (
+                    '<div class="source-item">' +
+                        '<span class="source-name-link" title="' + escapeHtml(displayName) + '">' + escapeHtml(displayName) + '</span>' +
+                        '<div class="source-actions">' +
+                            '<span class="source-count">' + s.chunks + ' parts</span>' +
+                            '<button class="del-source-btn" title="Remove" onclick="deleteSource(\'' + safeArg + '\')">×</button>' +
+                        '</div>' +
+                    '</div>'
+                );
             }).join("");
         }
-
         async function deleteSource(sourceName) {
-            const status = document.getElementById("statusMsg");
+            var status = document.getElementById("statusMsg");
             status.style.color = "#059669";
-            status.innerText = `Removing ${cleanFileName(sourceName)}...`;
-
-            const res = await fetch("/delete_source", {
+            status.innerText = "Removing " + cleanFileName(sourceName) + "...";
+            var res = await apiFetch("/delete_source", {
                 method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({name: sourceName})
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: sourceName })
             });
-            const data = await res.json();
-            status.innerText = `✓ Removed ${cleanFileName(sourceName)}`;
+            var data = await res.json();
+            status.innerText = "✓ Removed " + cleanFileName(sourceName);
             renderSources(data.sources || []);
         }
-
-        function copyText(btn, text) {
-            navigator.clipboard.writeText(text);
-            const orig = btn.innerText;
+        function copyText(btn, id) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            navigator.clipboard.writeText(el.innerText);
+            var orig = btn.innerText;
             btn.innerText = "✓ Copied";
-            setTimeout(() => btn.innerText = orig, 1500);
+            setTimeout(function () { btn.innerText = orig; }, 1500);
         }
-
         function escapeHtml(str) {
-            return str
+            return String(str)
                 .replace(/&/g, "&amp;")
                 .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;");
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
         }
-
         function highlightQueryTerms(htmlText, query) {
             if (!query) return htmlText;
-            const words = query
+            var words = query
                 .toLowerCase()
                 .split(/\s+/)
-                .filter(w => w.length >= 3)
-                .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-
+                .filter(function (w) { return w.length >= 3; })
+                .map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); });
             if (!words.length) return htmlText;
-            const stems = words.map(w => w.length >= 6 ? w.slice(0, -2) + "[a-z]*" : w);
-            const regex = new RegExp("(" + stems.join("|") + ")", "gi");
-            return htmlText.replace(regex, `<mark style="background:#fef08a; color:#0f172a; padding:1px 4px; border-radius:4px;">$1</mark>`);
+            var stems = words.map(function (w) { return w.length >= 6 ? w.slice(0, -2) + "[a-z]*" : w; });
+            var regex = new RegExp("(" + stems.join("|") + ")", "gi");
+            return htmlText.replace(regex, '<mark style="background:#fef08a; color:#0f172a; padding:1px 4px; border-radius:4px;">$1</mark>');
         }
-
         function isCodeLine(line) {
-            const t = line.trim();
+            var t = line.trim();
             if (!t) return false;
-            if (/\b(the|this|that|which|where|when|into|between|from|with|are|was|were|have|has|can|will|would|should|because|therefore|hence|according|called|known|used|shown|given|above|below)\b/i.test(t) && !t.startsWith("//") && !t.startsWith("/*")) {
+            var proseWords = new RegExp("\\b(the|this|that|which|where|when|into|between|from|with|are|was|were|have|has|can|will|would|should|because|therefore|hence|according|called|known|used|shown|given|above|below)\\b", "i");
+            if (proseWords.test(t) && t.indexOf("//") !== 0 && t.indexOf("/*") !== 0) {
                 return false;
             }
-            const kwRegex = new RegExp("^(#include|#define|using\\s+namespace|class\\s+[A-Za-z_]|struct\\s+[A-Za-z_]|enum\\s+[A-Za-z_]|template\\s*<|public:|private:|protected:|virtual\\s+|void\\s+[A-Za-z_]|int\\s+[A-Za-z_]|char\\s+[A-Za-z_]|float\\s+[A-Za-z_]|double\\s+[A-Za-z_]|bool\\s+[A-Za-z_]|long\\s+[A-Za-z_]|string\\s+[A-Za-z_]|std::|vector\\s*<|typedef\\s+|if\\s*\\(|else\\s*\\{?|for\\s*\\(|while\\s*\\(|switch\\s*\\(|case\\s+|default:|return\\b|printf\\s*\\(|scanf\\s*\\(|cout\\s*<<|cin\\s*>>|malloc\\s*\\(|free\\s*\\(|new\\s+[A-Za-z_]|delete\\b|strcpy\\s*\\(|//|/\\*|\\*/|\\{|\\})");
-            const declRegex = new RegExp("^[A-Za-z_]\\w*\\s*[\\*&]\\s*[A-Za-z_]\\w*\\s*(;|=|\\()");
-            const callRegex = new RegExp("^[A-Za-z_]\\w*\\s*(\\[.*\\]|\\->|\\.)[A-Za-z_]\\w*\\s*(\\(|=|;)");
-            const proseColonRegex = new RegExp("^(Output|Note|Example|Explanation|Definition)\\s*:", "i");
-
+            var kwRegex = new RegExp("^(#include|#define|using\\s+namespace|class\\s+[A-Za-z_]|struct\\s+[A-Za-z_]|enum\\s+[A-Za-z_]|template\\s*<|public:|private:|protected:|virtual\\s+|void\\s+[A-Za-z_]|int\\s+[A-Za-z_]|char\\s+[A-Za-z_]|float\\s+[A-Za-z_]|double\\s+[A-Za-z_]|bool\\s+[A-Za-z_]|long\\s+[A-Za-z_]|string\\s+[A-Za-z_]|std::|vector\\s*<|typedef\\s+|if\\s*\\(|else\\s*\\{?|for\\s*\\(|while\\s*\\(|switch\\s*\\(|case\\s+|default:|return\\b|printf\\s*\\(|scanf\\s*\\(|cout\\s*<<|cin\\s*>>|malloc\\s*\\(|free\\s*\\(|new\\s+[A-Za-z_]|delete\\b|strcpy\\s*\\(|//|/\\*|\\*/|\\{|\\})");
+            var declRegex = new RegExp("^[A-Za-z_]\\w*\\s*[\\*&]\\s*[A-Za-z_]\\w*\\s*(;|=|\\()");
+            var callRegex = new RegExp("^[A-Za-z_]\\w*\\s*(\\[.*\\]|\\->|\\.)[A-Za-z_]\\w*\\s*(\\(|=|;)");
+            var proseColonRegex = new RegExp("^(Output|Note|Example|Explanation|Definition)\\s*:", "i");
             return (
                 kwRegex.test(t) ||
                 declRegex.test(t) ||
                 callRegex.test(t) ||
-                (t.endsWith(";") && !proseColonRegex.test(t) && t.split(/\s+/).length <= 8)
+                (t.slice(-1) === ";" && !proseColonRegex.test(t) && t.split(/\s+/).length <= 8)
             );
         }
-
         function normalizeChunkFormatting(rawText) {
-            // 1. Strip stray watermark words & invisible characters
-            let text = rawText
+            var text = rawText
                 .replace(/\u200b/g, "")
                 .replace(/\bMMCOE(\s*,?\s*Pune)?\b/gi, "")
                 .replace(/[ \t]{2,}/g, " ");
-
-            let rawLines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l !== "");
-            let expanded = [];
-
-            const headingTest = new RegExp("^(Unit\\s+\\d+|UNIT\\s+[IVX]+|\\d+(\\.\\d+)+\\s+[A-Z]|Fig\\.?\\s*\\d+|Figure\\s+\\d+|Table\\s+\\d+|Characteristics\\s+of|Applications\\s+of|Working\\s+of|Difference\\s+between|Advantages\\s+of|Disadvantages\\s+of)", "i");
-            const bulletTest = new RegExp("^([•\\-\\*▪➢○❖●]|[A-D][\\-\\)]|\\d+[\\.\\)])\\s+");
-
-            // 2. Split inline headings & inline bullet lists onto separate lines
-            for (let l of rawLines) {
-                if (l.startsWith("| ") && l.endsWith(" |")) {
+            var rawLines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l !== ""; });
+            var expanded = [];
+            var headingTest = new RegExp("^(Unit\\s+\\d+|UNIT\\s+[IVX]+|\\d+(\\.\\d+)+\\s+[A-Z]|Fig\\.?\\s*\\d+|Figure\\s+\\d+|Table\\s+\\d+|Characteristics\\s+of|Applications\\s+of|Working\\s+of|Difference\\s+between|Advantages\\s+of|Disadvantages\\s+of)", "i");
+            var bulletTest = new RegExp("^([•\\-\\*▪➢○❖●]|[A-D][\\-\\)]|\\d+[\\.\\)])\\s+");
+            for (var idx = 0; idx < rawLines.length; idx++) {
+                var l = rawLines[idx];
+                if (l.indexOf("| ") === 0 && l.slice(-2) === " |") {
                     expanded.push(l);
                     continue;
                 }
-                // Split inline section numbers like "...figure 6. 3.4.3 Enhancement..."
                 l = l.replace(/([\.!\?\)])\s+(\d+\.\d+(?:\.\d+)?(?:\s+[A-Z])?\s+[A-Z])/g, "$1\n$2");
-                // Split inline "Characteristics of X : 1. ... 2. ..."
                 l = l.replace(/([A-Za-z\s]{4,45}:)\s+(1\.\s+)/g, "$1\n$2");
                 l = l.replace(/\s+([2-9]\.\s+[A-Z])/g, "\n$1");
-                // Split inline "A- ... B- ..." or "A) ... B) ..."
                 l = l.replace(/\s+([A-D][\-\)]\s+[A-Z])/g, "\n• $1");
-                // Split "Now, let us..." after inline option
                 l = l.replace(/(MOSFET|Type)\s+(Now,\s+let\s+us)/g, "$1\n$2");
-
-                l.split("\n").forEach(sub => {
-                    const s = sub.trim();
+                var subs = l.split("\n");
+                for (var j = 0; j < subs.length; j++) {
+                    var s = subs[j].trim();
                     if (s) expanded.push(s);
-                });
+                }
             }
-
-            // 3. Rejoin soft-wrapped lines that belong to the same sentence/paragraph
-            let cleanLines = [];
-            for (let i = 0; i < expanded.length; i++) {
-                const curr = expanded[i];
+            var cleanLines = [];
+            for (var i = 0; i < expanded.length; i++) {
+                var curr = expanded[i];
                 if (!cleanLines.length) {
                     cleanLines.push(curr);
                     continue;
                 }
-                const prev = cleanLines[cleanLines.length - 1];
-                const isSpecialCurr =
-                    curr.startsWith("[") ||
-                    curr.startsWith("---") ||
-                    curr.startsWith("| ") ||
+                var prev = cleanLines[cleanLines.length - 1];
+                var isSpecialCurr =
+                    curr.charAt(0) === "[" ||
+                    curr.indexOf("---") === 0 ||
+                    curr.indexOf("| ") === 0 ||
                     isCodeLine(curr) ||
                     headingTest.test(curr) ||
                     bulletTest.test(curr);
-                const isSpecialPrev =
-                    prev.startsWith("[") ||
-                    prev.startsWith("---") ||
-                    prev.startsWith("| ") ||
+                var isSpecialPrev =
+                    prev.charAt(0) === "[" ||
+                    prev.indexOf("---") === 0 ||
+                    prev.indexOf("| ") === 0 ||
                     isCodeLine(prev) ||
                     headingTest.test(prev);
-
-                const prevEndsComplete = /[\.!\?:;]$/.test(prev);
-
+                var prevEndsComplete = /[\.!\?:;]$/.test(prev);
                 if (!isSpecialCurr && !isSpecialPrev && !prevEndsComplete) {
                     cleanLines[cleanLines.length - 1] = prev + " " + curr;
                 } else {
@@ -338,332 +311,278 @@
             }
             return cleanLines;
         }
-
         function parseAndStructureMatch(rawText, query) {
-            let lines = normalizeChunkFormatting(rawText);
-            let sourceName = "";
-            let pageNumbers = [];
-
+            var lines = normalizeChunkFormatting(rawText);
+            var sourceName = "";
+            var pageNumbers = [];
             if (lines.length && /^\[.+\]$/.test(lines[0].trim())) {
                 sourceName = cleanFileName(lines[0].trim().slice(1, -1));
                 lines.shift();
             }
-
-            lines.forEach(l => {
-                const m = l.trim().match(/^---\s*\[Page\s+(\d+)\]\s*---$/i);
+            for (var pIdx = 0; pIdx < lines.length; pIdx++) {
+                var m = lines[pIdx].trim().match(/^---\s*\[Page\s+(\d+)\]\s*---$/i);
                 if (m) pageNumbers.push(m[1]);
-            });
-
+            }
             if (lines.length && /^---\s*\[Page\s+\d+\]\s*---$/i.test(lines[0].trim())) {
                 lines.shift();
             }
-
-            let titleHtml = "";
-            const isValidHeading = (txt) =>
-                txt.length >= 6 &&
-                txt.length <= 95 &&
-                !txt.startsWith("| ") &&
-                !isCodeLine(txt) &&
-                !txt.includes(";") &&
-                !/^[a-z]/.test(txt);
-
-            if (lines.length > 1 && isValidHeading(lines[0].trim())) {
-                const headingText = lines[0].trim().replace(/:$/, "");
-                titleHtml = `<h3 class="result-title">${highlightQueryTerms(escapeHtml(headingText), query)}</h3>`;
-                lines.shift();
+            var titleHtml = "";
+            if (lines.length > 1) {
+                var first = lines[0].trim();
+                if (first.length >= 6 && first.length <= 95 && first.indexOf("| ") !== 0 && !isCodeLine(first) && first.indexOf(";") === -1 && !/^[a-z]/.test(first)) {
+                    var headingText = first.replace(/:$/, "");
+                    titleHtml = '<h3 class="result-title">' + highlightQueryTerms(escapeHtml(headingText), query) + '</h3>';
+                    lines.shift();
+                }
             }
-
-            let bodyHtml = "";
-            let inList = false;
-            let codeBuffer = [];
-            let tableBuffer = [];
-
-            const flushCode = () => {
+            var bodyHtml = "";
+            var inList = false;
+            var codeBuffer = [];
+            var tableBuffer = [];
+            function flushCode() {
                 if (codeBuffer.length) {
-                    bodyHtml += `<pre class="code-snippet">${escapeHtml(codeBuffer.join("\n"))}</pre>`;
+                    bodyHtml += '<pre class="code-snippet">' + escapeHtml(codeBuffer.join("\n")) + '</pre>';
                     codeBuffer = [];
                 }
-            };
-
-            const flushTable = () => {
+            }
+            function flushTable() {
                 if (tableBuffer.length) {
-                    let tbl = `<div class="table-wrap"><table class="data-table">`;
-                    tableBuffer.forEach((rowStr, rIdx) => {
-                        const cells = rowStr.slice(1, -1).split("|").map(c => c.trim());
-                        const tag = rIdx === 0 ? "th" : "td";
+                    var tbl = '<div class="table-wrap"><table class="data-table">';
+                    for (var rIdx = 0; rIdx < tableBuffer.length; rIdx++) {
+                        var rowStr = tableBuffer[rIdx];
+                        var cells = rowStr.slice(1, -1).split("|").map(function (c) { return c.trim(); });
+                        var tag = rIdx === 0 ? "th" : "td";
                         if (rIdx === 0) tbl += "<thead>";
                         if (rIdx === 1) tbl += "<tbody>";
-                        tbl += "<tr>" + cells.map(c => `<${tag}>${highlightQueryTerms(escapeHtml(c), query)}</${tag}>`).join("") + "</tr>";
+                        tbl += "<tr>" + cells.map(function (c) {
+                            return "<" + tag + ">" + highlightQueryTerms(escapeHtml(c), query) + "</" + tag + ">";
+                        }).join("") + "</tr>";
                         if (rIdx === 0) tbl += "</thead>";
-                    });
+                    }
                     if (tableBuffer.length > 1) tbl += "</tbody>";
-                    tbl += `</table></div>`;
+                    tbl += "</table></div>";
                     bodyHtml += tbl;
                     tableBuffer = [];
                 }
-            };
-
-            const subHeadingRegex = new RegExp("^(Unit\\s+\\d+|UNIT\\s+[IVX]+|\\d+(\\.\\d+)+[:\\.\\)\\s-]|[A-Z][A-Za-z\\s\\(\\)\\-]{3,55}:|Step\\s+\\d+:|Case\\s+[Ss]tudy\\s+\\d+:|Simple C Program|C Program|Program|Working\\s+of|Difference\\s+between|Characteristics\\s+of|Applications\\s+of)\\s*", "i");
-            const figureRegex = new RegExp("^(Fig\\.?\\s*\\d+|Figure\\s+\\d+|Table\\s+\\d+)[:\\.\\s-]", "i");
-            const bulletRegex = new RegExp("^([•\\-\\*▪➢○❖●]|\\d+[\\.\\)])\\s+");
-
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i];
-                const trimmed = line.trim();
-
-                if (trimmed.startsWith("| ") && trimmed.endsWith(" |")) {
+            }
+            var subHeadingRegex = new RegExp("^(Unit\\s+\\d+|UNIT\\s+[IVX]+|\\d+(\\.\\d+)+[:\\.\\)\\s-]|[A-Z][A-Za-z\\s\\(\\)\\-]{3,55}:|Step\\s+\\d+:|Case\\s+[Ss]tudy\\s+\\d+:|Simple C Program|C Program|Program|Working\\s+of|Difference\\s+between|Characteristics\\s+of|Applications\\s+of)\\s*", "i");
+            var figureRegex = new RegExp("^(Fig\\.?\\s*\\d+|Figure\\s+\\d+|Table\\s+\\d+)[:\\.\\s-]", "i");
+            var bulletRegex = new RegExp("^([•\\-\\*▪➢○❖●]|\\d+[\\.\\)])\\s+");
+            for (var i = 0; i < lines.length; i++) {
+                var line = lines[i];
+                var trimmed = line.trim();
+                if (trimmed.indexOf("| ") === 0 && trimmed.slice(-2) === " |") {
                     flushCode();
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     tableBuffer.push(trimmed);
                     continue;
                 }
                 flushTable();
-
                 if (isCodeLine(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     codeBuffer.push(line);
                     continue;
                 }
                 flushCode();
-
                 if (/^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
-                    const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
-                    bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
+                    var pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
+                    bodyHtml += '<div class="page-divider">' + escapeHtml(pg) + '</div>';
                 } else if (figureRegex.test(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
-                    bodyHtml += `<div class="figure-caption">${highlightQueryTerms(escapeHtml(trimmed), query)}</div>`;
+                    bodyHtml += '<div class="figure-caption">' + highlightQueryTerms(escapeHtml(trimmed), query) + '</div>';
                 } else if (subHeadingRegex.test(trimmed) && trimmed.length <= 110) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
-                    bodyHtml += `<p class="sub-heading">${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
+                    bodyHtml += '<p class="sub-heading">' + highlightQueryTerms(escapeHtml(trimmed), query) + '</p>';
                 } else if (bulletRegex.test(trimmed)) {
                     if (!inList) { bodyHtml += "<ul>"; inList = true; }
-                    const item = trimmed.replace(bulletRegex, "");
-                    bodyHtml += `<li>${highlightQueryTerms(escapeHtml(item), query)}</li>`;
+                    var item = trimmed.replace(bulletRegex, "");
+                    bodyHtml += "<li>" + highlightQueryTerms(escapeHtml(item), query) + "</li>";
                 } else {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
-                    bodyHtml += `<p>${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
+                    bodyHtml += "<p>" + highlightQueryTerms(escapeHtml(trimmed), query) + "</p>";
                 }
             }
-
             flushTable();
             flushCode();
             if (inList) bodyHtml += "</ul>";
-
-            let pageText = "";
-            if (pageNumbers.length === 1) pageText = ` • Page ${pageNumbers[0]}`;
-            else if (pageNumbers.length > 1) pageText = ` • Pages ${pageNumbers[0]}–${pageNumbers[pageNumbers.length - 1]}`;
-
-            const sourcePill = sourceName
-                ? `<span class="source-pill">📄 ${escapeHtml(sourceName)}${pageText}</span>`
+            var pageText = "";
+            if (pageNumbers.length === 1) pageText = " • Page " + pageNumbers[0];
+            else if (pageNumbers.length > 1) pageText = " • Pages " + pageNumbers[0] + "–" + pageNumbers[pageNumbers.length - 1];
+            var sourcePill = sourceName
+                ? '<span class="source-pill">📄 ' + escapeHtml(sourceName) + pageText + '</span>'
                 : "";
-
-            return { sourcePill, titleHtml, bodyHtml };
+            return { sourcePill: sourcePill, titleHtml: titleHtml, bodyHtml: bodyHtml };
         }
-
         function buildCardHtml(m, idx, q) {
-            const safeId = `match_${Date.now()}_${idx}`;
-            const isTop = idx === 0;
-            const badgeLabel = isTop ? "Top Answer" : `Related Section #${idx + 1}`;
-            const parsed = parseAndStructureMatch(m.text, q);
-
-            return `
-                <div class="result-card ${isTop ? 'top-hit' : ''}">
-                    <div class="result-meta">
-                        <div class="badge-group">
-                            <span class="rank-badge">${badgeLabel}</span>
-                            ${parsed.sourcePill}
-                            <span class="score-badge">${m.score}% Relevance</span>
-                        </div>
-                        <button class="copy-btn" onclick="copyText(this, document.getElementById('${safeId}').innerText)">Copy Text</button>
-                    </div>
-                    <div id="${safeId}">
-                        ${parsed.titleHtml}
-                        <div class="result-content">${parsed.bodyHtml}</div>
-                    </div>
-                </div>
-            `;
+            var safeId = "match_" + Date.now() + "_" + idx;
+            var isTop = idx === 0;
+            var badgeLabel = isTop ? "Top Answer" : "Related Section #" + (idx + 1);
+            var parsed = parseAndStructureMatch(m.text, q);
+            return (
+                '<div class="result-card ' + (isTop ? "top-hit" : "") + '">' +
+                    '<div class="result-meta">' +
+                        '<div class="badge-group">' +
+                            '<span class="rank-badge">' + badgeLabel + '</span>' +
+                            parsed.sourcePill +
+                            '<span class="score-badge">' + m.score + '% Relevance</span>' +
+                        '</div>' +
+                        '<button class="copy-btn" onclick="copyText(this, \'' + safeId + '\')">Copy Text</button>' +
+                    '</div>' +
+                    '<div id="' + safeId + '">' +
+                        parsed.titleHtml +
+                        '<div class="result-content">' + parsed.bodyHtml + '</div>' +
+                    '</div>' +
+                '</div>'
+            );
         }
-
         function toggleMore(btn, containerId, count) {
-            const box = document.getElementById(containerId);
-            const isOpen = box.classList.toggle("open");
+            var box = document.getElementById(containerId);
+            var isOpen = box.classList.toggle("open");
             btn.innerText = isOpen
                 ? "Hide extra sections"
-                : `Show ${count} more related section${count > 1 ? "s" : ""}`;
+                : "Show " + count + " more related section" + (count > 1 ? "s" : "");
         }
-
         async function runSearch() {
-            const input = document.getElementById("queryInput");
-            const q = input.value.trim();
+            var input = document.getElementById("queryInput");
+            var q = input.value.trim();
             if (!q) return;
-
-            const hint = document.getElementById("emptyHint");
+            var hint = document.getElementById("emptyHint");
             if (hint) hint.remove();
-
-            const resultsArea = document.getElementById("results-area");
+            var resultsArea = document.getElementById("results-area");
             input.value = "";
-
-            const res = await fetch("/search", {
+            var res = await apiFetch("/search", {
                 method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({query: q})
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ query: q })
             });
-            const data = await res.json();
-
+            var data = await res.json();
             if (data.error) {
-                resultsArea.insertAdjacentHTML("afterbegin", `
-                    <div class="result-card" style="border-left: 4px solid #ef4444;">
-                        <strong>Notice:</strong> ${escapeHtml(data.error)}
-                    </div>
-                `);
+                resultsArea.insertAdjacentHTML("afterbegin",
+                    '<div class="result-card" style="border-left: 4px solid #ef4444;">' +
+                        '<strong>Notice:</strong> ' + escapeHtml(data.error) +
+                    '</div>'
+                );
                 return;
             }
-
-            const matches = data.matches || [];
+            var matches = data.matches || [];
             if (!matches.length) return;
-
-            const primaryCard = buildCardHtml(matches[0], 0, q);
-
-            let extraSection = "";
+            var primaryCard = buildCardHtml(matches[0], 0, q);
+            var extraSection = "";
             if (matches.length > 1) {
-                const extraId = `extra_${Date.now()}`;
-                const extraCount = matches.length - 1;
-                const extraCards = matches.slice(1).map((m, i) => buildCardHtml(m, i + 1, q)).join("");
-
-                extraSection = `
-                    <button class="more-toggle-btn" onclick="toggleMore(this, '${extraId}', ${extraCount})">
-                        Show ${extraCount} more related section${extraCount > 1 ? "s" : ""}
-                    </button>
-                    <div class="extra-matches" id="${extraId}">
-                        ${extraCards}
-                    </div>
-                `;
+                var extraId = "extra_" + Date.now();
+                var extraCount = matches.length - 1;
+                var extraCards = matches.slice(1).map(function (m, i) { return buildCardHtml(m, i + 1, q); }).join("");
+                extraSection =
+                    '<button class="more-toggle-btn" onclick="toggleMore(this, \'' + extraId + '\', ' + extraCount + ')">' +
+                        'Show ' + extraCount + ' more related section' + (extraCount > 1 ? "s" : "") +
+                    '</button>' +
+                    '<div class="extra-matches" id="' + extraId + '">' +
+                        extraCards +
+                    '</div>';
             }
-
-            const groupHtml = `
-                <div class="query-group">
-                    <div class="query-heading">
-                        <span class="query-text">Answer for "${escapeHtml(q)}"</span>
-                    </div>
-                    ${primaryCard}
-                    ${extraSection}
-                </div>
-            `;
-
+            var groupHtml =
+                '<div class="query-group">' +
+                    '<div class="query-heading">' +
+                        '<span class="query-text">Answer for "' + escapeHtml(q) + '"</span>' +
+                    '</div>' +
+                    primaryCard +
+                    extraSection +
+                '</div>';
             resultsArea.insertAdjacentHTML("afterbegin", groupHtml);
         }
-
         async function addNote() {
-            const input = document.getElementById("noteInput");
-            const note = input.value.trim();
+            var input = document.getElementById("noteInput");
+            var note = input.value.trim();
             if (!note) return;
-
-            const status = document.getElementById("statusMsg");
+            var status = document.getElementById("statusMsg");
             status.style.color = "#059669";
             status.innerText = "Saving note...";
-
-            const res = await fetch("/add_note", {
+            var res = await apiFetch("/add_note", {
                 method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({note: note})
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ note: note })
             });
-            const data = await res.json();
-            status.innerText = `✓ Note saved (${data.total} total sections)`;
+            var data = await res.json();
+            status.innerText = "✓ Note saved (" + data.total + " total sections)";
             renderSources(data.sources);
             input.value = "";
         }
-
         async function uploadPDF() {
-            const fileInput = document.getElementById("pdfInput");
+            var fileInput = document.getElementById("pdfInput");
             if (!fileInput.files.length) return;
-
-            const status = document.getElementById("statusMsg");
+            var status = document.getElementById("statusMsg");
             status.style.color = "#059669";
-
             if (!window.pdfjsLib) {
                 status.style.color = "#dc2626";
                 status.innerText = "PDF engine still loading, please click Upload again in 2 seconds.";
                 return;
             }
-
             window.pdfjsLib.GlobalWorkerOptions.workerSrc = [
                 "https://",
                 "cdnjs.",
                 "cloudflare.com",
                 "/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"
             ].join("");
-
-            const file = fileInput.files[0];
-            const blobUrl = URL.createObjectURL(file);
-
+            var file = fileInput.files[0];
+            var blobUrl = URL.createObjectURL(file);
             try {
-                status.innerText = `Checking ${cleanFileName(file.name)}...`;
-                const pdf = await window.pdfjsLib.getDocument({
+                status.innerText = "Checking " + cleanFileName(file.name) + "...";
+                var pdf = await window.pdfjsLib.getDocument({
                     url: blobUrl,
                     disableAutoFetch: true,
                     disableStream: false
                 }).promise;
-                const totalPages = pdf.numPages;
-
-                let sampleTyped = 0;
-                const checkLimit = Math.min(totalPages, 3);
-                for (let p = 1; p <= checkLimit; p++) {
-                    const page = await pdf.getPage(p);
-                    const content = await page.getTextContent();
-                    const text = content.items.map(i => i.str).join(" ").trim();
+                var totalPages = pdf.numPages;
+                var sampleTyped = 0;
+                var checkLimit = Math.min(totalPages, 3);
+                for (var p = 1; p <= checkLimit; p++) {
+                    var page = await pdf.getPage(p);
+                    var content = await page.getTextContent();
+                    var text = content.items.map(function (i) { return i.str; }).join(" ").trim();
                     page.cleanup();
                     if (text.length >= 40) sampleTyped++;
                 }
-
                 if (sampleTyped > 0) {
                     await pdf.destroy();
-                    status.innerText = `Indexing ${totalPages} typed pages...`;
-                    const formData = new FormData();
+                    status.innerText = "Indexing " + totalPages + " typed pages...";
+                    var formData = new FormData();
                     formData.append("pdf_file", file);
-
-                    const res = await fetch("/upload_pdf", { method: "POST", body: formData });
-                    const data = await res.json();
+                    var res = await apiFetch("/upload_pdf", { method: "POST", body: formData });
+                    var data = await res.json();
                     if (!res.ok || data.error) throw new Error(data.error || res.statusText);
-
-                    status.innerText = `✓ Saved & indexed ${data.added_chunks} sections`;
+                    status.innerText = "✓ Saved & indexed " + data.added_chunks + " sections";
                     renderSources(data.sources);
                     fileInput.value = "";
                     return;
                 }
-
                 if (!window.Tesseract) {
                     throw new Error("OCR engine still loading, please click Upload again in 2 seconds.");
                 }
-
-                const worker = await window.Tesseract.createWorker("eng");
-                let batchPages = {};
-                let isFirstBatch = true;
-                let totalChunks = 0;
-
-                for (let p = 1; p <= totalPages; p++) {
-                    const pct = Math.round((p / totalPages) * 100);
-                    status.innerText = `Reading pages: ${p} / ${totalPages} (${pct}%)...`;
-
-                    const page = await pdf.getPage(p);
-                    const viewport = page.getViewport({ scale: 1.2 });
-                    const canvas = document.createElement("canvas");
+                var worker = await window.Tesseract.createWorker("eng");
+                var batchPages = {};
+                var isFirstBatch = true;
+                var totalChunks = 0;
+                for (var pg = 1; pg <= totalPages; pg++) {
+                    var pct = Math.round((pg / totalPages) * 100);
+                    status.innerText = "Reading pages: " + pg + " / " + totalPages + " (" + pct + "%)...";
+                    var pgObj = await pdf.getPage(pg);
+                    var viewport = pgObj.getViewport({ scale: 1.2 });
+                    var canvas = document.createElement("canvas");
                     canvas.width = viewport.width;
                     canvas.height = viewport.height;
-                    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-
-                    const { data: { text } } = await worker.recognize(canvas);
+                    await pgObj.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
+                    var ocrResult = await worker.recognize(canvas);
+                    var ocrText = ocrResult.data.text;
                     canvas.width = 0;
                     canvas.height = 0;
-                    page.cleanup();
-
-                    if (text && text.trim()) {
-                        batchPages[p] = text.trim();
+                    pgObj.cleanup();
+                    if (ocrText && ocrText.trim()) {
+                        batchPages[pg] = ocrText.trim();
                     }
-
-                    if (p % 10 === 0 || p === totalPages) {
-                        status.innerText = `Syncing pages 1–${p} to search engine...`;
-                        const res = await fetch("/index_text", {
+                    if (pg % 10 === 0 || pg === totalPages) {
+                        status.innerText = "Syncing pages 1–" + pg + " to search engine...";
+                        var syncRes = await apiFetch("/index_text", {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({
@@ -672,19 +591,17 @@
                                 is_first_batch: isFirstBatch
                             })
                         });
-                        const data = await res.json();
-                        if (!res.ok || data.error) throw new Error(data.error || res.statusText);
-
-                        totalChunks = data.added_chunks;
-                        renderSources(data.sources);
+                        var syncData = await syncRes.json();
+                        if (!syncRes.ok || syncData.error) throw new Error(syncData.error || syncRes.statusText);
+                        totalChunks = syncData.added_chunks;
+                        renderSources(syncData.sources);
                         batchPages = {};
                         isFirstBatch = false;
                     }
                 }
-
                 await worker.terminate();
                 await pdf.destroy();
-                status.innerText = `✓ Saved & indexed ${totalPages} pages (${totalChunks} sections)`;
+                status.innerText = "✓ Saved & indexed " + totalPages + " pages (" + totalChunks + " sections)";
                 fileInput.value = "";
             } catch (err) {
                 status.style.color = "#dc2626";
@@ -693,63 +610,55 @@
                 URL.revokeObjectURL(blobUrl);
             }
         }
-
         async function loadSample() {
-            const status = document.getElementById("statusMsg");
+            var status = document.getElementById("statusMsg");
             status.style.color = "#059669";
             status.innerText = "Loading sample notes...";
-            const res = await fetch("/load_sample", { method: "POST" });
-            const data = await res.json();
-            status.innerText = `✓ Sample notes ready (${data.total} sections)`;
+            var res = await apiFetch("/load_sample", { method: "POST" });
+            var data = await res.json();
+            status.innerText = "✓ Sample notes ready (" + data.total + " sections)";
             renderSources(data.sources);
         }
-
         async function clearVault() {
-            const status = document.getElementById("statusMsg");
+            var status = document.getElementById("statusMsg");
             status.style.color = "#059669";
             status.innerText = "Clearing files...";
-            const res = await fetch("/clear", { method: "POST" });
-            const data = await res.json();
+            var res = await apiFetch("/clear", { method: "POST" });
+            var data = await res.json();
             status.innerText = "✓ All files cleared";
             renderSources(data.sources);
         }
-
         async function checkSharedPdf() {
-            const params = new URLSearchParams(window.location.search);
-            const sharedMode = params.get("shared") === "1" ? "sw" : (params.get("server_shared") === "1" ? "server" : null);
+            var params = new URLSearchParams(window.location.search);
+            var sharedMode = params.get("shared") === "1" ? "sw" : (params.get("server_shared") === "1" ? "server" : null);
             if (!sharedMode) return;
-
             window.history.replaceState({}, document.title, "/");
-            let blob = null;
-            let rawName = "Shared_Notes.pdf";
-
+            var blob = null;
+            var rawName = "Shared_Notes.pdf";
             if (sharedMode === "sw") {
-                const cache = await caches.open("shared-pdfs");
-                const resp = await cache.match("/shared-latest.pdf");
+                var cache = await caches.open("shared-pdfs");
+                var resp = await cache.match("/shared-latest.pdf");
                 if (!resp) return;
                 rawName = decodeURIComponent(resp.headers.get("X-Filename") || rawName);
                 blob = await resp.blob();
                 await cache.delete("/shared-latest.pdf");
             } else {
-                const resp = await fetch("/get_shared_pdf");
-                if (!resp.ok) return;
-                rawName = resp.headers.get("X-Filename") || rawName;
-                blob = await resp.blob();
+                var srvResp = await apiFetch("/get_shared_pdf");
+                if (!srvResp.ok) return;
+                rawName = srvResp.headers.get("X-Filename") || rawName;
+                blob = await srvResp.blob();
             }
-
-            const sharedFile = new File([blob], rawName, { type: "application/pdf" });
-            const dt = new DataTransfer();
+            var sharedFile = new File([blob], rawName, { type: "application/pdf" });
+            var dt = new DataTransfer();
             dt.items.add(sharedFile);
             document.getElementById("pdfInput").files = dt.files;
-
-            let tries = 0;
+            var tries = 0;
             while (!window.pdfjsLib && tries < 15) {
-                await new Promise(r => setTimeout(r, 250));
+                await new Promise(function (r) { setTimeout(r, 250); });
                 tries++;
             }
             uploadPDF();
         }
-
         refreshSources();
         checkSharedPdf();
     </script>
