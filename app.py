@@ -45,6 +45,26 @@ known_vocab = []
 index_lock = threading.Lock()
 ocr_progress = {"active": False, "done": 0, "total": 0}
 
+NOISE_PATTERNS = [
+    r'^Data structures and Algorithms\s*$',
+    r'^Basics of Electronics Technology\s*$',
+    r'^Applied Physics\s*\(.*\)\s*$',
+    r'^Case Study on A\s*/?\s*D and D\s*/?\s*A Converters\s*$',
+    r'.*Page No\.\s*\d+.*$',
+    r'^[SF]\.Y\.?\s*B\.?\s*Tech.*$',
+    r'^MMCOE(\s*,?\s*Pune)?\s*$',
+    r'^Page\s*\d+(\s*of\s*\d+)?$',
+    r'^©\s*Faculty of Engineering.*$',
+    r'^[_\-=•\.]{5,}\s*$',
+    r'^[\[\]⎡⎢⎣⎤⎥⎦\(\)\s]+$'
+]
+
+def is_noise_line(text):
+    clean = re.sub(r'\s+', ' ', text).strip()
+    if not clean:
+        return True
+    return any(re.match(pat, clean, re.IGNORECASE) for pat in NOISE_PATTERNS)
+
 def normalize_words(text, use_fuzzy=False):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
     text = (text.replace("liked list", "linked list")
@@ -181,6 +201,12 @@ def extract_page_structured(page):
     output_lines = []
     for row in rows:
         items = sorted(row["items"], key=lambda it: (it[0], it[1]))
+        full_row_plain = " ".join(it[4] for it in items)
+
+        # Strip college headers/footers & horizontal lines BEFORE table detection
+        if is_noise_line(full_row_plain):
+            continue
+
         cols = [[items[0][4]]]
         max_x1 = items[0][2]
 
@@ -191,7 +217,7 @@ def extract_page_structured(page):
 
             if abs(x0 - prev_x0) < 10 and (y0 - prev_y0) > 4:
                 cols[-1].append("/ " + text)
-            elif gap >= 22.0:
+            elif gap >= 15.0:
                 cols.append([text])
             else:
                 cols[-1].append(text)
@@ -208,18 +234,12 @@ def extract_page_structured(page):
     return "\n".join(output_lines).strip()
 
 def clean_pdf_lines(raw_lines):
-    noise_patterns = [
-        r'^Data structures and Algorithms\s*$',
-        r'^Applied Physics\s*\(.*\)\s*$',
-        r'^Case Study on A\s*/?\s*D and D\s*/?\s*A Converters\s*$',
-        r'^[SF]\.Y\.?\s*B\.?\s*Tech.*Page No\.\s*\d+.*$',
-        r'^Page\s*\d+(\s*of\s*\d+)?$',
-        r'^©\s*Faculty of Engineering.*$',
-        r'^[\[\]⎡⎢⎣⎤⎥⎦\(\)\s]+$'
-    ]
     filtered = []
     for line in raw_lines:
         if line.startswith("| ") and line.endswith(" |"):
+            plain_from_pipe = line.strip("| ").replace(" | ", " ")
+            if is_noise_line(plain_from_pipe):
+                continue
             filtered.append(line)
             continue
 
@@ -228,14 +248,12 @@ def clean_pdf_lines(raw_lines):
         else:
             s = re.sub(r'\s+', ' ', line).strip()
 
-        if not s:
-            continue
-        if any(re.match(pat, s.strip(), re.IGNORECASE) for pat in noise_patterns):
+        if is_noise_line(s):
             continue
         filtered.append(s)
 
     merged = []
-    code_line_pat = re.compile(r'^(#include|#define|void |int |char |float |bool |struct |typedef |if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case |default:|return |printf|scanf|malloc|free|strcpy|//|/\*|\*|\{|\}|[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=|\())')
+    code_line_pat = re.compile(r'^(#include|#define|using\s+namespace|class\s+|void |int |char |float |double |bool |struct |typedef |if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case |default:|return |printf|scanf|cout|cin|malloc|free|strcpy|//|/\*|\*|\{|\}|[a-zA-Z_]\w*\s*(\[.*\]|\-\>|\.|=|\())')
 
     for line in filtered:
         if not merged:
@@ -250,7 +268,7 @@ def clean_pdf_lines(raw_lines):
         prev_is_table = prev_trimmed.startswith("| ") and prev_trimmed.endswith(" |")
         is_code = bool(code_line_pat.match(trimmed))
         prev_is_code = bool(code_line_pat.match(prev_trimmed))
-        is_heading = bool(re.match(r'^(Table\s+\d+|Figure\s+\d+|Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)*[:\.\)]\s+|[A-Z]\.\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|Step\s+\d+|Case\s+[Ss]tudy\s+\d+|CREATE\s+[A-Z\s]+|Simple C Program|C Program|Question Bank)', trimmed))
+        is_heading = bool(re.match(r'^(Table\s+\d+|Figure\s+\d+|Fig\s*\d+|Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)+[\s:\.\-\)]+|[A-Z]\.\s+|[A-Z][A-Za-z\s\(\)\-\/]{2,55}:|Step\s+\d+|Case\s+[Ss]tudy\s+\d+|CREATE\s+[A-Z\s]+|Simple C Program|C Program|Program|Question Bank)', trimmed))
         is_bullet = bool(re.match(r'^([•\-\*▪➢○❖●]|\d+[\.\)])\s+', trimmed))
         is_page_tag = trimmed.startswith("--- [Page ")
         prev_is_page_tag = prev_trimmed.startswith("--- [Page ")
@@ -273,7 +291,7 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
     current_lines = []
     current_len = 0
     brace_depth = 0
-    topic_break_pat = re.compile(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+\.\d+[:\.\)]\s+|Simple C Program|C Program|Program\s*:|Code\s*:|Case\s+[Ss]tudy\s+\d+)', re.IGNORECASE)
+    topic_break_pat = re.compile(r'^(Unit\s+\d+|UNIT\s+[IVX]+|\d+\.\d+[:\.\)\s-]+|Simple C Program|C Program|Program\s*:|Code\s*:|Case\s+[Ss]tudy\s+\d+)', re.IGNORECASE)
     qbank_pat = re.compile(r'^Question Bank', re.IGNORECASE)
 
     def get_overlap_lines(lines_buf, target_chars=450):
