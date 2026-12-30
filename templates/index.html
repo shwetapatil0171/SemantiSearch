@@ -42,7 +42,6 @@
         .logo { width: 42px; height: 42px; background: #2563eb; color: #fff; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 1.3rem; }
         .brand h1 { font-size: 1.5rem; color: #0f172a; }
         .brand p { color: #64748b; font-size: 0.9rem; }
-        .stats-pill { background: #ffffff; border: 1px solid #e2e8f0; padding: 8px 14px; border-radius: 999px; font-size: 0.85rem; color: #475569; font-weight: 500; }
 
         .grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
         @media (max-width: 850px) { .grid { grid-template-columns: 1fr; } }
@@ -63,7 +62,6 @@
         .query-group { margin-bottom: 24px; }
         .query-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
         .query-text { font-weight: 700; font-size: 1rem; color: #0f172a; }
-        .telemetry-pill { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
 
         .result-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
         .result-card.top-hit { border: 1.5px solid #2563eb; background: #f8fafc; box-shadow: 0 2px 6px rgba(37,99,235,0.08); }
@@ -119,7 +117,6 @@
                     <p>Search your notes and PDFs by meaning</p>
                 </div>
             </div>
-            <div class="stats-pill">⚙ C++17 K-D Tree • 64D SVD</div>
         </header>
 
         <div class="grid">
@@ -241,22 +238,27 @@
                 .toLowerCase()
                 .split(/\s+/)
                 .filter(w => w.length >= 3)
-                .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+                .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 
             if (!words.length) return htmlText;
             const stems = words.map(w => w.length >= 6 ? w.slice(0, -2) + "[a-z]*" : w);
-            const regex = new RegExp(`(${stems.join("|")})`, "gi");
+            const regex = new RegExp("(" + stems.join("|") + ")", "gi");
             return htmlText.replace(regex, `<mark style="background:#fef08a; color:#0f172a; padding:1px 4px; border-radius:4px;">$1</mark>`);
         }
 
         function isCodeLine(line) {
             const t = line.trim();
             if (!t) return false;
+            const kwRegex = new RegExp("^(#include|#define|using\\s+namespace|class\\s+|struct\\s+|enum\\s+|template\\s*<|public:|private:|protected:|virtual\\s+|static\\s+|const\\s+|void\\s+|int\\s+|char\\s+|float\\s+|double\\s+|bool\\s+|long\\s+|auto\\s+|string\\s+|std::|vector\\s*<|typedef\\s+|if\\s*\\(|else|for\\s*\\(|while\\s*\\(|switch\\s*\\(|case\\s+|default:|return\\b|printf\\s*\\(|scanf\\s*\\(|cout\\b|cin\\b|malloc\\s*\\(|free\\s*\\(|new\\s+|delete\\b|strcpy\\s*\\(|//|/\\*|\\*/|\\{|\\})");
+            const declRegex = new RegExp("^[A-Za-z_]\\w*\\s*[\\*&]?\\s+[A-Za-z_]\\w*\\s*(;|=|\\(|\\[)");
+            const callRegex = new RegExp("^[A-Za-z_]\\w*\\s*(\\[.*\\]|\\->|\\.|=|\\()");
+            const proseColonRegex = new RegExp("^(Output|Note|Example|Explanation|Definition)\\s*:", "i");
+
             return (
-                /^(#include|#define|using\s+namespace|class\s+|struct\s+|enum\s+|template\s*<|public:|private:|protected:|virtual\s+|static\s+|const\s+|void\s+|int\s+|char\s+|float\s+|double\s+|bool\s+|long\s+|auto\s+|string\s+|std::|vector\s*<|typedef\s+|if\s*\(|else|for\s*\(|while\s*\(|switch\s*\(|case\s+|default:|return\b|printf\s*\(|scanf\s*\(|cout\b|cin\b|malloc\s*\(|free\s*\(|new\s+|delete\b|strcpy\s*\(|\/\/|\/\*|\*\/|\{|\})/.test(t) ||
-                /^[A-Za-z_]\w*\s*[\*&]?\s+[A-Za-z_]\w*\s*(;|=|\(|\[)/.test(t) ||
-                /^[A-Za-z_]\w*\s*(\[.*\]|\-\>|\.|=|\()/.test(t) ||
-                (t.endsWith(";") && !/^(Output|Note|Example|Explanation|Definition)\s*:/i.test(t))
+                kwRegex.test(t) ||
+                declRegex.test(t) ||
+                callRegex.test(t) ||
+                (t.endsWith(";") && !proseColonRegex.test(t))
             );
         }
 
@@ -324,6 +326,10 @@
                 }
             };
 
+            const proseHeaderRegex = new RegExp("^(Output|Explanation|Time Complexity|Space Complexity|Advantage|Disadvantage|Note|Unit\\s+\\d+|UNIT\\s+[IVX]+|Question Bank)\\s*:?", "i");
+            const subHeadingRegex = new RegExp("^(Unit\\s+\\d+|UNIT\\s+[IVX]+|\\d+(\\.\\d+)+[:\\.\\)\\s-]|[A-Z][A-Za-z\\s\\(\\)\\-]{3,55}:|Step\\s+\\d+:|Case\\s+[Ss]tudy\\s+\\d+:|Simple C Program|C Program|Program)\\s*", "i");
+            const bulletRegex = new RegExp("^([•\\-\\*▪➢○❖●]|\\d+[\\.\\)])\\s+");
+
             for (let i = 0; i < lines.length; i++) {
                 const line = lines[i];
                 const trimmed = line.trim();
@@ -337,7 +343,7 @@
                 flushTable();
 
                 const isPageDivider = /^---\s*\[Page\s+\d+\]\s*---$/i.test(trimmed);
-                const isExplicitProseHeader = /^(Output|Explanation|Time Complexity|Space Complexity|Advantage|Disadvantage|Note|Unit\s+\d+|UNIT\s+[IVX]+|Question Bank)\s*:?/i.test(trimmed);
+                const isExplicitProseHeader = proseHeaderRegex.test(trimmed);
 
                 if (isCodeLine(trimmed) || (codeBuffer.length > 0 && !isPageDivider && !isExplicitProseHeader && trimmed.length < 90)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
@@ -350,12 +356,12 @@
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     const pg = trimmed.replace(/^-+\s*\[|\]\s*-+$/g, "");
                     bodyHtml += `<div class="page-divider">${escapeHtml(pg)}</div>`;
-                } else if (/^(Unit\s+\d+|UNIT\s+[IVX]+|\d+(\.\d+)+[:\.\)]|[A-Z][A-Za-z\s\(\)\-]{3,55}:|Step\s+\d+:|Case\s+[Ss]tudy\s+\d+:|Simple C Program|C Program|Program)\s*/i.test(trimmed)) {
+                } else if (subHeadingRegex.test(trimmed)) {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
                     bodyHtml += `<p class="sub-heading">${highlightQueryTerms(escapeHtml(trimmed), query)}</p>`;
-                } else if (/^([•\-\*▪➢○❖●]|\d+[\.\)])\s+/.test(trimmed)) {
+                } else if (bulletRegex.test(trimmed)) {
                     if (!inList) { bodyHtml += "<ul>"; inList = true; }
-                    const item = trimmed.replace(/^([•\-\*▪➢○❖●]|\d+[\.\)])\s+/, "");
+                    const item = trimmed.replace(bulletRegex, "");
                     bodyHtml += `<li>${highlightQueryTerms(escapeHtml(item), query)}</li>`;
                 } else {
                     if (inList) { bodyHtml += "</ul>"; inList = false; }
@@ -462,7 +468,6 @@
                 <div class="query-group">
                     <div class="query-heading">
                         <span class="query-text">Answer for "${escapeHtml(q)}"</span>
-                        <span class="telemetry-pill">C++ K-D Tree • ${data.indexed} vectors • ${data.search_us} µs</span>
                     </div>
                     ${primaryCard}
                     ${extraSection}
