@@ -19,7 +19,11 @@ from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import normalize
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25 MB max upload
+app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB max upload
+
+@app.errorhandler(413)
+def too_large(e):
+    return jsonify({"error": "File is too large (max 100 MB)"}), 413
 
 CPP_BINARY = os.path.abspath(".\\semantisearch.exe" if os.name == "nt" else "./semantisearch")
 
@@ -177,61 +181,29 @@ def fix_math_chars(txt):
                .replace("\uf0b4", "×").replace("\uf0b8", "÷").replace("\uf05c", "∴"))
 
 def extract_page_structured(page):
-    words = page.get_text("words")
-    if not words:
+    blocks = page.get_text("blocks")  # Fast C-level extraction (< 3ms/page)
+    if not blocks:
         return fix_math_chars(page.get_text("text").strip())
 
-    rows = []
-    for w in sorted(words, key=lambda item: (round(item[1] / 4), item[0])):
-        x0, y0, x1, y1, text = w[0], w[1], w[2], w[3], fix_math_chars(w[4])
-        if not text.strip() or all("\uf000" <= c <= "\uf0ff" for c in text):
+    blocks.sort(key=lambda b: (round(b[1] / 10), b[0]))
+    out_lines = []
+    for b in blocks:
+        if len(b) >= 7 and b[6] != 0:
             continue
-        yc = (y0 + y1) / 2.0
-        placed = False
-        for row in rows:
-            if abs(yc - row["yc"]) <= 6.5:
-                row["items"].append((x0, y0, x1, y1, text))
-                row["yc"] = (row["yc"] * 0.7) + (yc * 0.3)
-                placed = True
-                break
-        if not placed:
-            rows.append({"yc": yc, "items": [(x0, y0, x1, y1, text)]})
-
-    rows.sort(key=lambda r: r["yc"])
-    output_lines = []
-    for row in rows:
-        items = sorted(row["items"], key=lambda it: (it[0], it[1]))
-        full_row_plain = " ".join(it[4] for it in items)
-
-        # Strip college headers/footers & horizontal lines BEFORE table detection
-        if is_noise_line(full_row_plain):
+        txt = fix_math_chars(b[4]).strip()
+        if not txt:
             continue
+        for line in txt.splitlines():
+            clean = line.strip()
+            if clean and not is_noise_line(clean):
+                if re.search(r'\S\s{3,}\S', clean):
+                    cols = [c.strip() for c in re.split(r'\s{3,}', clean) if c.strip()]
+                    if len(cols) >= 2:
+                        out_lines.append("| " + " | ".join(cols) + " |")
+                        continue
+                out_lines.append(clean)
 
-        cols = [[items[0][4]]]
-        max_x1 = items[0][2]
-
-        for idx in range(1, len(items)):
-            x0, y0, x1, y1, text = items[idx]
-            prev_x0, prev_y0, prev_x1, prev_y1, _ = items[idx - 1]
-            gap = x0 - max_x1
-
-            if abs(x0 - prev_x0) < 10 and (y0 - prev_y0) > 4:
-                cols[-1].append("/ " + text)
-            elif gap >= 15.0:
-                cols.append([text])
-            else:
-                cols[-1].append(text)
-
-            if x1 > max_x1:
-                max_x1 = x1
-
-        if len(cols) >= 2:
-            row_cells = [" ".join(c).strip() for c in cols]
-            output_lines.append("| " + " | ".join(row_cells) + " |")
-        else:
-            output_lines.append(" ".join(cols[0]))
-
-    return "\n".join(output_lines).strip()
+    return "\n".join(out_lines).strip()
 
 def clean_pdf_lines(raw_lines):
     filtered = []
