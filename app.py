@@ -6,7 +6,6 @@ import io
 import re
 import json
 import difflib
-import shutil
 import tempfile
 import threading
 import subprocess
@@ -28,26 +27,21 @@ def too_large(e):
 CPP_BINARY = os.path.abspath(".\\semantisearch.exe" if os.name == "nt" else "./semantisearch")
 
 if os.path.isdir("/data") and os.access("/data", os.W_OK):
-    DATA_DIR = "/data"
+    BASE_DATA_DIR = "/data"
 else:
-    DATA_DIR = os.path.join(tempfile.gettempdir(), "semantisearch_data")
+    BASE_DATA_DIR = os.path.join(tempfile.gettempdir(), "semantisearch_data")
 
-os.makedirs(DATA_DIR, exist_ok=True)
+os.makedirs(BASE_DATA_DIR, exist_ok=True)
 
-NOTES_FILE = os.path.join(DATA_DIR, "notes.txt")
-VECTORS_FILE = os.path.join(DATA_DIR, "vectors.txt")
-QUERY_FILE = os.path.join(DATA_DIR, "query.txt")
-SHARED_PDF_PATH = os.path.join(DATA_DIR, "latest_shared.pdf")
-SHARED_PDF_META = os.path.join(DATA_DIR, "latest_shared.txt")
-
-if not os.path.exists(NOTES_FILE) and os.path.exists("notes.txt"):
-    shutil.copyfile("notes.txt", NOTES_FILE)
-
-vectorizer = None
-svd = None
-known_vocab = []
-index_lock = threading.Lock()
+workspace_cache = {}
+global_lock = threading.Lock()
 ocr_progress = {"active": False, "done": 0, "total": 0}
+
+DEFAULT_SAMPLES = [
+    "[Sample_DSA_Notes.pdf]~NL~--- [Page 1] ---~NL~Complete C Program: Create and Display a Singly Linked List~NL~#include <stdio.h>~NL~#include <stdlib.h>~NL~struct node { int data; struct node *next; };~NL~int main() {~NL~    struct node *head = malloc(sizeof(struct node));~NL~    struct node *second = malloc(sizeof(struct node));~NL~    head->data = 10; head->next = second;~NL~    second->data = 20; second->next = NULL;~NL~    struct node *temp = head;~NL~    while (temp != NULL) { printf(\"%d -> \", temp->data); temp = temp->next; }~NL~    printf(\"NULL\\n\");~NL~    free(head); free(second);~NL~    return 0;~NL~}",
+    "[Sample_DSA_Notes.pdf]~NL~--- [Page 2] ---~NL~Circular Ring Buffer in UART Embedded Systems:~NL~A circular buffer is a fixed-size data structure where the end wraps around to connect directly to the first element. Used in UART serial communication to buffer incoming sensor data from Bluetooth, DHT11 temperature sensors, and GSR modules without losing bytes.",
+    "[Sample_DSA_Notes.pdf]~NL~--- [Page 3] ---~NL~Quick Sort Partition Algorithm:~NL~QUICK_SORT(A, low, high): Pick the last element as pivot, partition the array so elements smaller than pivot move left and larger elements move right, then recursively sort both sub-arrays. Average time complexity: O(N log N)."
+]
 
 NOISE_PATTERNS = [
     r'^Data structures and Algorithms\s*$',
@@ -64,13 +58,35 @@ NOISE_PATTERNS = [
     r'^[\[\]⎡⎢⎣⎤⎥⎦\(\)\s]+$'
 ]
 
+def get_workspace_id():
+    raw = (
+        request.headers.get("X-Workspace-ID")
+        or request.args.get("ws")
+        or (request.get_json(silent=True) or {}).get("workspace_id")
+        or "default_guest"
+    )
+    clean_ws = re.sub(r'[^A-Za-z0-9_-]', '', str(raw))[:48]
+    return clean_ws or "default_guest"
+
+def get_ws_paths(ws_id):
+    ws_dir = os.path.join(BASE_DATA_DIR, ws_id)
+    os.makedirs(ws_dir, exist_ok=True)
+    return {
+        "dir": ws_dir,
+        "notes": os.path.join(ws_dir, "notes.txt"),
+        "vectors": os.path.join(ws_dir, "vectors.txt"),
+        "query": os.path.join(ws_dir, "query.txt"),
+        "shared_pdf": os.path.join(ws_dir, "latest_shared.pdf"),
+        "shared_meta": os.path.join(ws_dir, "latest_shared.txt")
+    }
+
 def is_noise_line(text):
     clean = re.sub(r'\s+', ' ', text).strip()
     if not clean:
         return True
     return any(re.match(pat, clean, re.IGNORECASE) for pat in NOISE_PATTERNS)
 
-def normalize_words(text, use_fuzzy=False):
+def normalize_words(text, use_fuzzy=False, vocab_list=None):
     text = text.lower().replace("~nl~", " ").replace("~sp~", " ")
     text = (text.replace("liked list", "linked list")
                 .replace("progarm", "program")
@@ -86,12 +102,12 @@ def normalize_words(text, use_fuzzy=False):
 
     stemmed = re.sub(r'(ing|ed|es|e|s)\b', '', text)
 
-    if use_fuzzy and known_vocab:
+    if use_fuzzy and vocab_list:
         tokens = re.findall(r'[a-z0-9]+', stemmed)
         corrected = []
         for tok in tokens:
-            if len(tok) >= 4 and tok not in known_vocab:
-                matches = difflib.get_close_matches(tok, known_vocab, n=1, cutoff=0.78)
+            if len(tok) >= 4 and tok not in vocab_list:
+                matches = difflib.get_close_matches(tok, vocab_list, n=1, cutoff=0.78)
                 corrected.append(matches[0] if matches else tok)
             else:
                 corrected.append(tok)
@@ -99,14 +115,17 @@ def normalize_words(text, use_fuzzy=False):
 
     return stemmed
 
-def rebuild_vectors():
-    global vectorizer, svd, known_vocab
-    with index_lock:
-        if not os.path.exists(NOTES_FILE):
-            with open(NOTES_FILE, "w", encoding="utf-8") as f:
-                f.write("[System_Guide]~NL~Welcome to SemantiSearch! Upload a PDF or load the Sample DSA Notes to test instant retrieval.")
+def rebuild_vectors(ws_id, init_with_samples=True):
+    paths = get_ws_paths(ws_id)
+    with global_lock:
+        if not os.path.exists(paths["notes"]):
+            with open(paths["notes"], "w", encoding="utf-8") as f:
+                if init_with_samples:
+                    f.write("\n".join(DEFAULT_SAMPLES))
+                else:
+                    f.write("[System_Guide]~NL~Vault cleared! Upload a PDF or load Sample Notes to begin.")
 
-        with open(NOTES_FILE, "r", encoding="utf-8") as f:
+        with open(paths["notes"], "r", encoding="utf-8") as f:
             seen = set()
             notes = []
             for line in f:
@@ -117,50 +136,62 @@ def rebuild_vectors():
 
         if not notes:
             notes = ["[System_Guide]~NL~Vault is empty! Upload a PDF or add a note to begin."]
-            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+            with open(paths["notes"], "w", encoding="utf-8") as f:
                 f.write(notes[0])
 
         clean_notes = [normalize_words(n, use_fuzzy=False) for n in notes]
 
         try:
-            vectorizer = TfidfVectorizer(
+            vec_model = TfidfVectorizer(
                 stop_words="english",
                 max_features=2500,
                 ngram_range=(1, 2),
                 sublinear_tf=True
             )
-            tfidf_matrix = vectorizer.fit_transform(clean_notes)
+            tfidf_matrix = vec_model.fit_transform(clean_notes)
         except ValueError:
-            vectorizer = TfidfVectorizer(token_pattern=r'(?u)\b\w+\b', max_features=2500)
-            tfidf_matrix = vectorizer.fit_transform([c if c.strip() else "document note" for c in clean_notes])
+            vec_model = TfidfVectorizer(token_pattern=r'(?u)\b\w+\b', max_features=2500)
+            tfidf_matrix = vec_model.fit_transform([c if c.strip() else "document note" for c in clean_notes])
 
-        known_vocab = [w for w in vectorizer.vocabulary_.keys() if " " not in w and len(w) >= 4]
+        vocab_list = [w for w in vec_model.vocabulary_.keys() if " " not in w and len(w) >= 4]
 
         n_components = min(64, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
         if n_components >= 2:
-            svd = TruncatedSVD(n_components=n_components, random_state=42)
-            embeddings = normalize(svd.fit_transform(tfidf_matrix))
+            svd_model = TruncatedSVD(n_components=n_components, random_state=42)
+            embeddings = normalize(svd_model.fit_transform(tfidf_matrix))
         else:
-            svd = None
+            svd_model = None
             embeddings = normalize(tfidf_matrix.toarray())
 
-        with open(VECTORS_FILE, "w", encoding="utf-8") as f:
+        with open(paths["vectors"], "w", encoding="utf-8") as f:
             for note, vec in zip(notes, embeddings):
                 safe_label = note.replace(" ", "~SP~")
                 vec_str = " ".join(f"{val:.6f}" for val in vec)
                 f.write(f"{safe_label} {vec_str}\n")
 
+        workspace_cache[ws_id] = {
+            "vectorizer": vec_model,
+            "svd": svd_model,
+            "vocab": vocab_list
+        }
         count = len(notes)
 
     gc.collect()
     return count
 
-def get_indexed_sources():
-    if not os.path.exists(NOTES_FILE):
+def ensure_workspace_ready(ws_id):
+    paths = get_ws_paths(ws_id)
+    if ws_id not in workspace_cache or not os.path.exists(paths["vectors"]):
+        rebuild_vectors(ws_id, init_with_samples=True)
+    return workspace_cache[ws_id], paths
+
+def get_indexed_sources(ws_id):
+    _, paths = ensure_workspace_ready(ws_id)
+    if not os.path.exists(paths["notes"]):
         return []
     sources = {}
     seen = set()
-    with open(NOTES_FILE, "r", encoding="utf-8") as f:
+    with open(paths["notes"], "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line in seen:
@@ -183,7 +214,6 @@ def fix_math_chars(txt):
                .replace("\u00ad", "-").replace("\u200b", ""))
 
 def extract_page_structured(page):
-    # Fast span-level extraction (~10-15ms/page) that keeps table columns aligned by Y-coordinate
     page_dict = page.get_text("dict")
     spans = []
     for b in page_dict.get("blocks", []):
@@ -200,7 +230,6 @@ def extract_page_structured(page):
     if not spans:
         return fix_math_chars(page.get_text("text").strip())
 
-    # Group spans into horizontal visual rows (5.5pt tolerance keeps table rows distinct)
     rows = []
     for x0, y0, x1, y1, txt in sorted(spans, key=lambda s: (round(s[1] / 4), s[0])):
         yc = (y0 + y1) / 2.0
@@ -260,13 +289,11 @@ def clean_pdf_lines(raw_lines):
         if is_noise_line(s):
             continue
 
-        # Split inline A- / B- options onto clean separate lines
         s = re.sub(r'\s+([A-D]\-\s+[A-Z])', r'\n• \1', s)
         for sub in s.splitlines():
             if sub.strip() and not is_noise_line(sub.strip()):
                 filtered.append(sub.strip())
 
-    # Merge multi-line table rows that belong to the same numbered row (e.g., Sr. No 1, 2, 3...)
     normalized_tables = []
     for line in filtered:
         if (
@@ -370,15 +397,14 @@ def make_chunks_from_pages(clean_filename, page_texts_dict):
         chunks.append(f"[{clean_filename}]~NL~" + "~NL~".join(current_lines))
     return chunks
 
-rebuild_vectors()
-
 @app.route("/")
 def home():
     return render_template("index.html")
 
 @app.route("/sources", methods=["GET"])
 def sources():
-    return jsonify({"sources": get_indexed_sources()})
+    ws_id = get_workspace_id()
+    return jsonify({"sources": get_indexed_sources(ws_id)})
 
 @app.route("/upload_progress", methods=["GET"])
 def upload_progress():
@@ -386,42 +412,43 @@ def upload_progress():
 
 @app.route("/delete_source", methods=["POST"])
 def delete_source():
-    source_name = request.json.get("name", "").strip()
+    ws_id = get_workspace_id()
+    _, paths = ensure_workspace_ready(ws_id)
+    source_name = (request.get_json(silent=True) or {}).get("name", "").strip()
     if not source_name:
         return jsonify({"error": "Missing source name"}), 400
 
     prefix = f"[{source_name}]"
-    with index_lock:
-        if os.path.exists(NOTES_FILE):
-            with open(NOTES_FILE, "r", encoding="utf-8") as f:
+    with global_lock:
+        if os.path.exists(paths["notes"]):
+            with open(paths["notes"], "r", encoding="utf-8") as f:
                 kept = [line.strip() for line in f if line.strip() and not line.strip().startswith(prefix)]
-            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+            with open(paths["notes"], "w", encoding="utf-8") as f:
                 f.write("\n".join(kept))
 
-    total_count = rebuild_vectors()
-    return jsonify({"total": total_count, "sources": get_indexed_sources()})
+    total_count = rebuild_vectors(ws_id, init_with_samples=False)
+    return jsonify({"total": total_count, "sources": get_indexed_sources(ws_id)})
 
 @app.route("/search", methods=["POST"])
 def search():
+    ws_id = get_workspace_id()
     query = (request.get_json(silent=True) or {}).get("query", "").strip()
     if not query:
         return jsonify({"error": "Empty query"})
 
-    with index_lock:
-        if vectorizer is None:
-            rebuild_vectors()
-
-        clean_query = normalize_words(query, use_fuzzy=True)
-        q_tfidf = vectorizer.transform([clean_query])
-        if svd is not None:
-            q_vec = normalize(svd.transform(q_tfidf))[0]
+    model_bundle, paths = ensure_workspace_ready(ws_id)
+    with global_lock:
+        clean_query = normalize_words(query, use_fuzzy=True, vocab_list=model_bundle["vocab"])
+        q_tfidf = model_bundle["vectorizer"].transform([clean_query])
+        if model_bundle["svd"] is not None:
+            q_vec = normalize(model_bundle["svd"].transform(q_tfidf))[0]
         else:
             q_vec = normalize(q_tfidf.toarray())[0]
 
-        with open(QUERY_FILE, "w", encoding="utf-8") as f:
+        with open(paths["query"], "w", encoding="utf-8") as f:
             f.write(" ".join(f"{val:.6f}" for val in q_vec))
 
-        result = subprocess.run([CPP_BINARY], cwd=DATA_DIR, capture_output=True, text=True)
+        result = subprocess.run([CPP_BINARY], cwd=paths["dir"], capture_output=True, text=True)
 
     try:
         raw_out = result.stdout.strip()
@@ -447,7 +474,6 @@ def search():
             score = m["score"]
             low_txt = txt.lower().replace("liked list", "linked list")
 
-            # Penalize Table of Contents / Syllabus index chunks so real explanations rank higher
             toc_lines = len(re.findall(r'\|\s*\d{1,3}\s*\|', txt))
             if toc_lines >= 4:
                 score -= 35
@@ -484,33 +510,34 @@ def search():
 
 @app.route("/add_note", methods=["POST"])
 def add_note():
-    new_note = request.json.get("note", "").strip()
+    ws_id = get_workspace_id()
+    _, paths = ensure_workspace_ready(ws_id)
+    new_note = (request.get_json(silent=True) or {}).get("note", "").strip()
     if new_note:
         formatted = new_note.replace("\n", "~NL~")
-        with index_lock:
-            with open(NOTES_FILE, "a", encoding="utf-8") as f:
+        with global_lock:
+            with open(paths["notes"], "a", encoding="utf-8") as f:
                 f.write("\n[Manual_Note]~NL~" + formatted)
-        count = rebuild_vectors()
-        return jsonify({"status": "added", "total": count, "sources": get_indexed_sources()})
+        count = rebuild_vectors(ws_id, init_with_samples=False)
+        return jsonify({"status": "added", "total": count, "sources": get_indexed_sources(ws_id)})
     return jsonify({"error": "Empty note"})
 
 @app.route("/load_sample", methods=["POST"])
 def load_sample():
-    samples = [
-        "[Sample_DSA_Notes.pdf]~NL~--- [Page 1] ---~NL~Complete C Program: Create and Display a Singly Linked List~NL~#include <stdio.h>~NL~#include <stdlib.h>~NL~struct node { int data; struct node *next; };~NL~int main() {~NL~    struct node *head = malloc(sizeof(struct node));~NL~    struct node *second = malloc(sizeof(struct node));~NL~    head->data = 10; head->next = second;~NL~    second->data = 20; second->next = NULL;~NL~    struct node *temp = head;~NL~    while (temp != NULL) { printf(\"%d -> \", temp->data); temp = temp->next; }~NL~    printf(\"NULL\\n\");~NL~    free(head); free(second);~NL~    return 0;~NL~}",
-        "[Sample_DSA_Notes.pdf]~NL~--- [Page 2] ---~NL~Circular Ring Buffer in UART Embedded Systems:~NL~A circular buffer is a fixed-size data structure where the end wraps around to connect directly to the first element. Used in UART serial communication to buffer incoming sensor data from Bluetooth, DHT11 temperature sensors, and GSR modules without losing bytes.",
-        "[Sample_DSA_Notes.pdf]~NL~--- [Page 3] ---~NL~Quick Sort Partition Algorithm:~NL~QUICK_SORT(A, low, high): Pick the last element as pivot, partition the array so elements smaller than pivot move left and larger elements move right, then recursively sort both sub-arrays. Average time complexity: O(N log N)."
-    ]
-    with index_lock:
-        with open(NOTES_FILE, "a", encoding="utf-8") as f:
-            for s in samples:
+    ws_id = get_workspace_id()
+    _, paths = ensure_workspace_ready(ws_id)
+    with global_lock:
+        with open(paths["notes"], "a", encoding="utf-8") as f:
+            for s in DEFAULT_SAMPLES:
                 f.write("\n" + s)
-    count = rebuild_vectors()
-    return jsonify({"total": count, "sources": get_indexed_sources()})
+    count = rebuild_vectors(ws_id, init_with_samples=False)
+    return jsonify({"total": count, "sources": get_indexed_sources(ws_id)})
 
 @app.route("/index_text", methods=["POST"])
 def index_text():
     try:
+        ws_id = get_workspace_id()
+        _, paths = ensure_workspace_ready(ws_id)
         data = request.get_json(silent=True) or {}
         raw_filename = data.get("filename", "Uploaded_Notes.pdf")
         pages_dict = data.get("pages", {})
@@ -527,23 +554,23 @@ def index_text():
             return jsonify({"error": "No readable text found in pages"}), 400
 
         prefix = f"[{clean_filename}]"
-        with index_lock:
+        with global_lock:
             existing = []
-            if os.path.exists(NOTES_FILE):
-                with open(NOTES_FILE, "r", encoding="utf-8") as f:
+            if os.path.exists(paths["notes"]):
+                with open(paths["notes"], "r", encoding="utf-8") as f:
                     if is_first_batch:
                         existing = [l.strip() for l in f if l.strip() and not l.strip().startswith(prefix)]
                     else:
                         existing = [l.strip() for l in f if l.strip()]
 
-            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+            with open(paths["notes"], "w", encoding="utf-8") as f:
                 f.write("\n".join(existing + chunks))
 
-        total_count = rebuild_vectors()
+        total_count = rebuild_vectors(ws_id, init_with_samples=False)
         return jsonify({
             "added_chunks": len(chunks),
             "total": total_count,
-            "sources": get_indexed_sources()
+            "sources": get_indexed_sources(ws_id)
         })
     except Exception as e:
         gc.collect()
@@ -554,6 +581,9 @@ def upload_pdf():
     global ocr_progress
     temp_pdf_path = None
     try:
+        ws_id = get_workspace_id()
+        _, paths = ensure_workspace_ready(ws_id)
+
         if "pdf_file" not in request.files:
             return jsonify({"error": "No file uploaded"}), 400
 
@@ -562,7 +592,7 @@ def upload_pdf():
             return jsonify({"error": "Please upload a valid .pdf file"}), 400
 
         clean_filename = re.sub(r'[^A-Za-z0-9._-]', '_', file.filename)
-        fd, temp_pdf_path = tempfile.mkstemp(suffix=".pdf", dir=DATA_DIR)
+        fd, temp_pdf_path = tempfile.mkstemp(suffix=".pdf", dir=paths["dir"])
         os.close(fd)
         file.save(temp_pdf_path)
 
@@ -605,19 +635,19 @@ def upload_pdf():
             return jsonify({"error": "Could not extract text or handwriting from PDF"}), 400
 
         prefix = f"[{clean_filename}]"
-        with index_lock:
+        with global_lock:
             existing = []
-            if os.path.exists(NOTES_FILE):
-                with open(NOTES_FILE, "r", encoding="utf-8") as f:
+            if os.path.exists(paths["notes"]):
+                with open(paths["notes"], "r", encoding="utf-8") as f:
                     existing = [l.strip() for l in f if l.strip() and not l.strip().startswith(prefix)]
-            with open(NOTES_FILE, "w", encoding="utf-8") as f:
+            with open(paths["notes"], "w", encoding="utf-8") as f:
                 f.write("\n".join(existing + chunks))
 
-        total_count = rebuild_vectors()
+        total_count = rebuild_vectors(ws_id, init_with_samples=False)
         return jsonify({
             "added_chunks": len(chunks),
             "total": total_count,
-            "sources": get_indexed_sources()
+            "sources": get_indexed_sources(ws_id)
         })
     except Exception as e:
         ocr_progress["active"] = False
@@ -629,32 +659,38 @@ def upload_pdf():
 
 @app.route("/share-pdf", methods=["POST"])
 def share_pdf_fallback():
+    ws_id = get_workspace_id()
+    _, paths = ensure_workspace_ready(ws_id)
     file = request.files.get("pdf_file")
     if file and file.filename:
-        file.save(SHARED_PDF_PATH)
-        with open(SHARED_PDF_META, "w", encoding="utf-8") as f:
+        file.save(paths["shared_pdf"])
+        with open(paths["shared_meta"], "w", encoding="utf-8") as f:
             f.write(file.filename)
     return redirect("/?server_shared=1")
 
 @app.route("/get_shared_pdf", methods=["GET"])
 def get_shared_pdf():
-    if not os.path.exists(SHARED_PDF_PATH):
+    ws_id = get_workspace_id()
+    _, paths = ensure_workspace_ready(ws_id)
+    if not os.path.exists(paths["shared_pdf"]):
         return jsonify({"error": "No shared PDF"}), 404
     fname = "Shared_Notes.pdf"
-    if os.path.exists(SHARED_PDF_META):
-        with open(SHARED_PDF_META, "r", encoding="utf-8") as f:
+    if os.path.exists(paths["shared_meta"]):
+        with open(paths["shared_meta"], "r", encoding="utf-8") as f:
             fname = f.read().strip() or fname
-    resp = send_file(SHARED_PDF_PATH, mimetype="application/pdf", download_name=fname)
+    resp = send_file(paths["shared_pdf"], mimetype="application/pdf", download_name=fname)
     resp.headers["X-Filename"] = fname
     return resp
 
 @app.route("/clear", methods=["POST"])
 def clear_notes():
-    with index_lock:
-        with open(NOTES_FILE, "w", encoding="utf-8") as f:
+    ws_id = get_workspace_id()
+    _, paths = ensure_workspace_ready(ws_id)
+    with global_lock:
+        with open(paths["notes"], "w", encoding="utf-8") as f:
             f.write("[System_Guide]~NL~Vault cleared! Upload a PDF or load Sample DSA Notes to begin.")
-    total_count = rebuild_vectors()
-    return jsonify({"total": total_count, "sources": get_indexed_sources()})
+    total_count = rebuild_vectors(ws_id, init_with_samples=False)
+    return jsonify({"total": total_count, "sources": get_indexed_sources(ws_id)})
 
 @app.route("/static/icon-<int:size>.png")
 def pwa_icon(size):
